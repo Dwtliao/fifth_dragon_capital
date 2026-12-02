@@ -2,10 +2,13 @@
 
 import csv
 import fcntl
+import hashlib
+import json
 import os
 import re
 import stat
 import tempfile
+from calendar import monthrange
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -24,6 +27,7 @@ return_10td return_20td return_40td return_60td maximum_favorable_excursion
 maximum_adverse_excursion confirmation_date outcome_status market_data_source notes""".split()
 SOURCE_FIELDS = """source_id analyst presentation_date chart_title original_filename source_url
 date_acquired forecast_dates_shown verification_status transcription_notes""".split()
+EVIDENCE_FIELDS = """evidence_id forecast_id forecast_sha256 published_at evidence_reference""".split()
 OBSERVATION_FIELDS = """observation_id analyst model_id model_version instrument turning_point_date
 turning_point_type elapsed_from_previous elapsed_unit source_id verification_status notes""".split()
 PARAMETER_FIELDS = """parameter_id analyst model_id model_version parameter_set parameter value unit
@@ -94,36 +98,76 @@ def number(value):
     return parsed
 
 
-def first_target_day(row):
-    """Find the target's lower bound for chronology checks, without changing source precision."""
+def target_bounds(row):
+    """Return the inclusive target bounds while preserving the source label."""
     target = row["projected_date"]
     start, end = row["projected_window_start"], row["projected_window_end"]
     precision = row["date_precision"]
+    explicit = None
     if start or end:
-        start, end = iso_date(start), iso_date(end)
-        require(start <= end, "Forecast window ends before it starts")
-        if precision == "window":
-            require(not target, "Range-only forecast must leave projected_date blank")
-            return start
-        require(precision == "day" and start <= iso_date(target) <= end,
-                "Explicit window must contain the day-level target")
-        return start
+        explicit = iso_date(start), iso_date(end)
+        require(explicit[0] <= explicit[1], "Forecast window ends before it starts")
+    if precision == "window":
+        require(explicit and not target, "Range-only forecast needs both bounds and no projected_date")
+        return explicit
     if precision == "day":
-        return iso_date(target)
+        day = iso_date(target)
+        require(not explicit or explicit[0] <= day <= explicit[1], "Explicit window must contain the day-level target")
+        return explicit or (day, day)
     if precision == "month" and re.fullmatch(r"\d{4}-\d{2}", target):
-        return iso_date(f"{target}-01")
-    if precision == "quarter" and (match := re.fullmatch(r"(\d{4})-Q([1-4])", target)):
+        first = iso_date(f"{target}-01")
+        last_month = first.month
+    elif precision == "quarter" and (match := re.fullmatch(r"(\d{4})-Q([1-4])", target)):
         year, quarter = map(int, match.groups())
-        return date(year, 3 * (quarter - 1) + 1, 1)
-    raise ValueError(f"Target {target!r} does not match precision {precision!r}")
+        first = date(year, 3 * (quarter - 1) + 1, 1)
+        last_month = first.month + 2
+    else:
+        raise ValueError(f"Target {target!r} does not match precision {precision!r}")
+    last = date(first.year, last_month, monthrange(first.year, last_month)[1])
+    require(not explicit or first <= explicit[0] <= explicit[1] <= last,
+            "Explicit window must fall within the stated month or quarter")
+    return explicit or (first, last)
 
 
-def validate_forecasts(rows, sources):
+def first_target_day(row):
+    return target_bounds(row)[0]
+
+
+def forecast_evidence_digest(row, source):
+    """Bind an evidence entry to a forecast version and its archived source."""
+    excluded = {"forecast_recorded_at", "forecast_published_at", "source_verification_status", "notes"}
+    content = [row[field] for field in FORECAST_FIELDS if field not in excluded]
+    artifact = [source[field] for field in ("source_id", "presentation_date", "original_filename", "source_url", "date_acquired")]
+    return hashlib.sha256(json.dumps([content, artifact], ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def evidence_key(row, source):
+    published = row["forecast_published_at"]
+    return row["forecast_id"], forecast_evidence_digest(row, source), published
+
+
+def validate_evidence(rows, forecasts):
+    entries = indexed(rows, "evidence_id", "forecast_id forecast_sha256 evidence_reference")
+    keys = set()
+    for identifier, row in entries.items():
+        require(row["forecast_id"] in forecasts, f"{identifier}: unknown forecast")
+        require(re.fullmatch(r"[0-9a-f]{64}", row["forecast_sha256"]), f"{identifier}: invalid forecast digest")
+        if row["published_at"]:
+            publication_date(row["published_at"])
+        key = row["forecast_id"], row["forecast_sha256"], row["published_at"]
+        require(key not in keys, f"{identifier}: duplicate forecast evidence")
+        keys.add(key)
+    return keys
+
+
+def validate_forecasts(rows, sources, evidence=()):
     forecasts = indexed(rows, "forecast_id", """analyst model_id model_version instrument
                         instrument_type forecast_recorded_at forecast_as_of_date date_precision
                         expected_turning_point forecast_classification source_id source_verification_status""")
     preceding = {}
     groups = {}
+    superseded = set()
+    source_evidence = validate_evidence(evidence, forecasts)
     for identifier, row in forecasts.items():
         try:
             source = sources.get(row["source_id"])
@@ -144,12 +188,21 @@ def validate_forecasts(rows, sources):
                 require(publication_date(published) <= recorded_day, "Publication comes after recording")
                 if "T" in published:
                     require(timestamp(published) <= recorded, "Publication comes after recording")
+            verified = row["source_verification_status"] == "verified"
+            if verified:
+                require(source["verification_status"] == "verified", "Forecast source is not verified in the manifest")
+                require(evidence_key(row, source) in source_evidence, "Verified forecast needs evidence for this version and publication date")
+                if published:
+                    require(max(as_of, iso_date(source["presentation_date"])) <= publication_date(published),
+                            "Publication predates the forecast as-of date or its source")
+                    require(publication_date(published) <= iso_date(source["date_acquired"]),
+                            "Publication comes after source acquisition")
             if classification in {"prospective", "internally_generated"}:
                 require(as_of < start and (not published or publication_date(published) < start),
                         "Prospective forecast must precede the target period")
                 require(recorded_day < start or (
                     classification == "prospective" and published
-                    and row["source_verification_status"] == source["verification_status"] == "verified"
+                    and verified
                 ), "Late recording requires verified prior publication")
             if row["anchor_date"]:
                 require(iso_date(row["anchor_date"]) <= as_of, "Anchor comes after the as-of date")
@@ -168,6 +221,8 @@ def validate_forecasts(rows, sources):
             if replaces:
                 prior = preceding.get(replaces)
                 require(prior, "Revision must reference an earlier registry row")
+                require(replaces not in superseded, "Forecast already superseded; revise the latest version")
+                superseded.add(replaces)
                 require(identity == tuple(prior[field] for field in ("analyst", "model_id", "instrument")),
                         "Revision must keep the original analyst, model and instrument")
                 require(recorded >= timestamp(prior["forecast_recorded_at"]), "Revision predates original recording")
@@ -215,7 +270,7 @@ def validate_outcomes(rows, forecasts, sources):
                 and forecast["source_verification_status"] == source["verification_status"] == "verified"
             ), f"{identifier}: forecast lacks eligibility for prospective scoring")
             require(row["market_data_source"], f"{identifier}: missing market data source")
-            require(evaluated >= first_target_day(forecast), f"{identifier}: scoring predates target")
+            require(evaluated >= target_bounds(forecast)[1], f"{identifier}: scoring predates target end")
             published = forecast["forecast_published_at"]
             issued = publication_date(published) if classification == "prospective" and published else recorded
             if actual:
@@ -223,42 +278,57 @@ def validate_outcomes(rows, forecasts, sources):
             if status in {"confirmed_hit", "near_miss", "direction_incorrect"}:
                 require(confirmation and row["actual_turning_point_type"] and row["actual_turning_point_price"],
                         f"{identifier}: scored turn requires a confirmed date, type and price")
+            # Final scores require verified sessions and completed OHLC coverage.
+            raise ValueError(f"{identifier}: final scores require the market-data evaluator")
     return outcomes
 
 
-def validate_registry(root=ROOT, incoming=(), *, write=False):
-    """Validate a registry and append a batch only after every row passes."""
-    source_path = root / "sources" / "source_manifest.csv"
-    sources = indexed(read_rows(source_path, SOURCE_FIELDS), "source_id",
+def load_sources(root):
+    sources = indexed(read_rows(root / "sources" / "source_manifest.csv", SOURCE_FIELDS), "source_id",
                       "analyst presentation_date chart_title verification_status")
-    for source in sources.values():
-        iso_date(source["presentation_date"])
-        if source["date_acquired"]:
-            iso_date(source["date_acquired"])
-        require(source["verification_status"] in SOURCE_STATUSES, f"{source['source_id']}: invalid source status")
+    for identifier, source in sources.items():
+        presented = iso_date(source["presentation_date"])
+        acquired = source["date_acquired"]
+        if acquired:
+            require(iso_date(acquired) >= presented, f"{identifier}: acquisition predates the source")
+        require(source["verification_status"] in SOURCE_STATUSES, f"{identifier}: invalid source status")
+        if source["verification_status"] == "verified":
+            require(acquired and (source["original_filename"].strip() or source["source_url"].strip()),
+                    f"{identifier}: verified source needs an acquisition date and an artifact reference")
+    return sources
 
+
+def validate_registry(root=ROOT, incoming=(), *, write=False, register="forecasts"):
+    """Validate all registers and append the selected batch under one directory lock."""
     data = root / "data"
-    path = data / "cycle_forecasts.csv"
-    if not incoming:
-        return review_data(data, sources, read_rows(path, FORECAST_FIELDS)), 0
-
-    # Lock the directory inode so concurrent writers share a lock even after replacing the CSV.
+    registers = {
+        "forecasts": (data / "cycle_forecasts.csv", FORECAST_FIELDS),
+        "outcomes": (data / "cycle_forecast_outcomes.csv", OUTCOME_FIELDS),
+        "evidence": (data / "cycle_forecast_evidence.csv", EVIDENCE_FIELDS),
+    }
+    # Lock the directory inode so concurrent writers share a lock after replacing a CSV.
     directory = os.open(data, os.O_RDONLY)
     try:
-        fcntl.flock(directory, fcntl.LOCK_EX)
-        original = read_rows(path, FORECAST_FIELDS)
-        additions = new_forecasts(original, incoming)
-        counts = review_data(data, sources, original + additions)
+        fcntl.flock(directory, fcntl.LOCK_EX if incoming else fcntl.LOCK_SH)
+        sources = load_sources(root)
+        rows = {name: read_rows(path, fields) for name, (path, fields) in registers.items()}
+        path, fields = registers[register]
+        if register == "forecasts":
+            additions = new_forecasts(rows[register], incoming) if incoming else []
+        else:
+            additions = new_rows(rows[register], incoming, fields[0])
+        rows[register].extend(additions)
+        counts = review_data(data, sources, **rows)
         if write and additions:
-            append_rows(path, additions)
+            append_rows(path, fields, additions, directory)
         return counts, len(additions)
     finally:
         os.close(directory)
 
 
-def review_data(data, sources, rows):
-    forecasts = validate_forecasts(rows, sources)
-    outcomes = validate_outcomes(read_rows(data / "cycle_forecast_outcomes.csv", OUTCOME_FIELDS), forecasts, sources)
+def review_data(data, sources, forecasts, outcomes, evidence):
+    forecasts = validate_forecasts(forecasts, sources, evidence)
+    outcomes = validate_outcomes(outcomes, forecasts, sources)
     observations = indexed(read_rows(data / "cycle_observations.csv", OBSERVATION_FIELDS), "observation_id",
                            "analyst model_id model_version instrument turning_point_date turning_point_type source_id verification_status")
     parameters = indexed(read_rows(data / "cycle_model_parameters.csv", PARAMETER_FIELDS), "parameter_id",
@@ -275,7 +345,7 @@ def review_data(data, sources, rows):
         source = sources.get(row["source_id"])
         require(source and source["analyst"] == row["analyst"], f"{row['source_id']}: missing or mismatched source")
     return {"forecasts": len(forecasts), "outcomes": len(outcomes), "sources": len(sources),
-            "observations": len(observations), "parameters": len(parameters)}
+            "observations": len(observations), "parameters": len(parameters), "evidence": len(evidence)}
 
 
 def new_forecasts(original, incoming):
@@ -290,10 +360,24 @@ def new_forecasts(original, incoming):
             continue
         require(not row["forecast_recorded_at"], f"{identifier}: leave forecast_recorded_at blank for new forecasts")
         additions.append(row | {"forecast_recorded_at": recorded})
+    if additions and original:
+        latest = max(timestamp(row["forecast_recorded_at"]) for row in original)
+        require(timestamp(recorded) >= latest, "Clock is behind the latest recorded forecast")
     return additions
 
 
-def append_rows(path, rows):
+def new_rows(original, incoming, key):
+    existing = {row[key]: row for row in original}
+    additions = []
+    for identifier, row in indexed(incoming, key, "").items():
+        if identifier in existing:
+            require(row == existing[identifier], f"{identifier}: immutable record differs; use a new ID")
+        else:
+            additions.append(row)
+    return additions
+
+
+def append_rows(path, fields, rows, directory):
     original = path.read_bytes()
     temporary = None
     try:
@@ -303,11 +387,12 @@ def append_rows(path, rows):
             if not original.endswith(b"\n"):
                 file.write(b"\n")
         with temporary.open("a", encoding="utf-8", newline="") as file:
-            csv.DictWriter(file, fieldnames=FORECAST_FIELDS, lineterminator="\n").writerows(rows)
+            csv.DictWriter(file, fieldnames=fields, lineterminator="\n").writerows(rows)
             file.flush()
             os.fsync(file.fileno())
         temporary.chmod(stat.S_IMODE(path.stat().st_mode))
         temporary.replace(path)
+        os.fsync(directory)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

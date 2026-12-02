@@ -15,6 +15,11 @@ def list_event_notes(notes_dir=NOTES_DIR):
     return sorted(Path(notes_dir).glob("*.md"), reverse=True) if Path(notes_dir).is_dir() else []
 
 
+def default_note_index(notes, today):
+    current = f"market_events_{today:%Y-%m}.md"
+    return next((index for index, note in enumerate(notes) if note.name == current), 0)
+
+
 def _title(text, color):
     """Colored section title; Streamlit's named text colors have no light blue, so use hex."""
     st.markdown(f'<h3 style="color: {color}; padding: 0.5rem 0 0.25rem;">{text}</h3>',
@@ -111,5 +116,6 @@ def render_event_dates(today=None):
     if not notes:
         st.info(f"No notes yet. Add files such as market_events_{today:%Y-%m}.md to {NOTES_DIR.name}/.")
         return
-    picked = st.selectbox("File market_events_YYYY-MM", notes, format_func=lambda p: p.stem, key="event_dates_note")
+    picked = st.selectbox("File market_events_YYYY-MM", notes, index=default_note_index(notes, today),
+                          format_func=lambda p: p.stem, key="event_dates_note")
     st.markdown(picked.read_text(encoding="utf-8"))

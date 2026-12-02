@@ -1,6 +1,7 @@
 import datetime as dt
 import unittest
 from datetime import date
+from pathlib import Path
 
 from morning_brief import event_dates as ed
 
@@ -18,6 +19,13 @@ CBOE_2026_VIX = [D(2026, 1, 21), D(2026, 2, 18), D(2026, 3, 18), D(2026, 4, 15),
 
 
 class TestCalendar(unittest.TestCase):
+    def test_event_notes_default_to_current_month_even_with_future_notes(self):
+        from dashboard.event_dates_ui import default_note_index
+
+        notes = [Path("market_events_2027-11.md"), Path("market_events_2026-12.md")]
+        self.assertEqual(default_note_index(notes, D(2026, 12, 2)), 1)
+        self.assertEqual(default_note_index(notes, D(2026, 11, 30)), 0)
+
     def test_2026_holidays_match_cboe_calendar(self):
         self.assertEqual(set(ed.exchange_holidays(2026)), CBOE_2026_HOLIDAYS)
 

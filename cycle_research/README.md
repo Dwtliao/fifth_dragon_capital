@@ -6,6 +6,7 @@ Can cycle forecasts identify meaningful market turning-point windows more accura
 |---|---|
 | [Forecast register](data/cycle_forecasts.csv) | Original targets, timing, direction, source and revision history |
 | [Forecast evidence](data/cycle_forecast_evidence.csv) | Dated evidence tied to a specific forecast version and archived source |
+| [Prospective provenance](data/cycle_forecast_provenance.csv) | Evidence levels, acquisition references and verified publication dates tied to frozen forecasts |
 | [Outcome register](data/cycle_forecast_outcomes.csv) | Status and evaluation results by forecast and methodology version |
 | [Historical observations](data/cycle_observations.csv) | Transcribed model fit inputs and reported intervals |
 | [Model parameters](data/cycle_model_parameters.csv) | Analyst-reported theory and regression parameters, identified by parameter set |
@@ -31,8 +32,22 @@ Add the source to the manifest first. Copy the forecast CSV header into a batch 
 
 `forecast_as_of_date` is the source's stated date. `forecast_published_at` holds an evidenced release date or an ISO timestamp with an offset. The latter remains blank when only a chart date is known. The US market calendar date uses New York time for chronology checks. The forecast's explicit window, when provided, uses inclusive boundaries. `projected_date` supports `YYYY-MM-DD`, `YYYY-MM` and `YYYY-Qn`. An explicit window can narrow a month or quarter label within that period. For a range-only source use `date_precision=window` and fill both explicit window bounds.
 
-To verify an existing forecast, add the archived artifact's filename or durable URL and acquisition date to the manifest. Record the release date on the forecast only if supported by the artifact. Use `--evidence-digest` to get the SHA-256 of the structured forecast and manifest reference. An evidence row includes that digest, the exact publication value or a blank when unknown, and a reference to the archived evidence and relevant page or cell. The digest ties the evidence to the record. The reviewer still verifies the artifact's content and date. Use `--evidence` to append the record as part of the same reviewable Git change as any metadata correction. If a newly imported analyst forecast has yet to be verified, import it with a pending source status and use this process when evidence is available.
+Record new evidence without editing the original forecast. Use `--provenance-digest SH-001` to bind the entry to the forecast and manifest reference. A provenance entry includes an evidence level and type, its recording timestamp, a durable reference and the verified publication value when available. For E3, link the archive and relevant page or timecode showing the same forecast terms. Use `--provenance /path/to/batch.csv --dry-run` to validate a batch and omit `--dry-run` to append it. The separate `--evidence` command remains available for the original source-verification register.
 
-Append outcome snapshots with a new ID through `--outcomes`. Phase 1 accepts administrative and pending statuses. Final scores require the market-data evaluator to verify the target, secondary window, and confirmation sessions. All three batch commands accept `--dry-run`.
+`private-archive:/` paths resolve relative to the owner's private cycle-research archive outside Git. Verify the referenced file against `artifact_sha256` in the manifest. The E1 reference includes the same SHA-256. Public Git history contains only the artifact identifiers and source metadata while redistribution permission is unconfirmed.
 
-The initial outcome rows are administrative status snapshots under `register-v1`. SH-001 awaits publication and SPX outcome verification. SH-002 is excluded from prospective scoring because the cited source postdates the target. SH-003 and SH-004 were registered ahead of their targets and await primary-source attachment. SH-005 through SH-007 are mutually exclusive scenarios for the same monthly cycle anchor.
+Use `--outcomes` for administrative snapshots. The market-data evaluator appends dated evaluation results directly after checking the required sessions. Running the same evaluation twice preserves the first retrieval timestamp and appends zero duplicate snapshots.
+
+SH-001 is an E1 candidate. SH-002 is a retrospective claim in the registry. SH-003 and SH-004 qualify for E2 through the December 2 merge record. SH-005 through SH-007 are mutually exclusive scenarios for the same monthly cycle anchor. The [performance report](reports/forecast_performance.md) shows the publication and market-data statuses independently.
+
+## Evaluate and report
+
+```bash
+python scripts/evaluate_cycle_forecasts.py --instrument SPX --as-of 2026-12-02
+python scripts/generate_cycle_report.py --as-of 2026-12-02 --horizon-days 365
+python -m unittest discover -s tests -p 'test_cycle*.py' -v
+```
+
+The evaluator defaults to Yahoo Finance `^GSPC` through yfinance. For a reproducible local run, pass `--ohlc-csv /path/to/spx.csv --market-data-source 'Provider, https://example.com/spx'`. The header is `instrument,date,open,high,low,close`. Use SPX cash index prices and New York session dates. Add `--retrieved-at` with the original timezone-qualified retrieval timestamp if available. `--dry-run` prints outcomes without appending. The report accepts `--output-dir` or `--dry-run` to print Markdown. Keep raw market extracts outside Git unless licensed for that use.
+
+The first evaluation used completed December 1 and earlier SPX bars from ChartExchange, with the November 20 figure cross-checked at Odin. The quote provider was accessed from its history page because the shell could not reach Yahoo Finance. The ledger preserves the inputs' source and digest and the session cutoff. [ChartExchange SPX history](https://chartexchange.com/symbol/index-spx/historical/) · [Odin SPX history](https://www.odin500.com/historical-data/spx)

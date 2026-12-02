@@ -24,8 +24,12 @@ OUTCOME_FIELDS = """outcome_id forecast_id evaluation_date evaluation_method_ver
 actual_turning_point_date actual_turning_point_type actual_turning_point_price calendar_day_error
 trading_day_error absolute_timing_error within_forecast_window direction_correct return_5td
 return_10td return_20td return_40td return_60td maximum_favorable_excursion
-maximum_adverse_excursion confirmation_date outcome_status market_data_source notes""".split()
-SOURCE_FIELDS = """source_id analyst presentation_date chart_title original_filename source_url
+maximum_adverse_excursion confirmation_date outcome_status market_data_source notes
+outcome_verification_status within_secondary_window market_as_of market_data_retrieved_at
+market_data_sha256 calendar_version window_finalization_date projected_reference_session evaluation_lead_date
+observed_return_5td observed_return_10td observed_return_20td observed_return_40td observed_return_60td
+observed_maximum_favorable_excursion observed_maximum_adverse_excursion""".split()
+SOURCE_FIELDS = """source_id analyst presentation_date chart_title original_filename artifact_sha256 source_url
 date_acquired forecast_dates_shown verification_status transcription_notes""".split()
 EVIDENCE_FIELDS = """evidence_id forecast_id forecast_sha256 published_at evidence_reference""".split()
 OBSERVATION_FIELDS = """observation_id analyst model_id model_version instrument turning_point_date
@@ -137,7 +141,10 @@ def forecast_evidence_digest(row, source):
     """Bind an evidence entry to a forecast version and its archived source."""
     excluded = {"forecast_recorded_at", "forecast_published_at", "source_verification_status", "notes"}
     content = [row[field] for field in FORECAST_FIELDS if field not in excluded]
-    artifact = [source[field] for field in ("source_id", "presentation_date", "original_filename", "source_url", "date_acquired")]
+    fields = ["source_id", "presentation_date", "original_filename", "source_url", "date_acquired"]
+    if source.get("artifact_sha256"):
+        fields.insert(3, "artifact_sha256")
+    artifact = [source[field] for field in fields]
     return hashlib.sha256(json.dumps([content, artifact], ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
@@ -251,7 +258,7 @@ def validate_outcomes(rows, forecasts, sources):
                     f"{identifier}: invalid confirmation chronology")
         if row["actual_turning_point_type"]:
             require(row["actual_turning_point_type"] in TURNS, f"{identifier}: invalid actual turn type")
-        for field in ("within_forecast_window", "direction_correct"):
+        for field in ("within_forecast_window", "direction_correct", "within_secondary_window"):
             require(row[field] in {"", "true", "false"}, f"{identifier}: invalid {field}")
         for field in ("calendar_day_error", "trading_day_error", "absolute_timing_error"):
             if row[field]:
@@ -259,9 +266,13 @@ def validate_outcomes(rows, forecasts, sources):
         if row["absolute_timing_error"]:
             require(int(row["absolute_timing_error"]) >= 0, f"{identifier}: negative absolute timing error")
         for field in ("actual_turning_point_price", "return_5td", "return_10td", "return_20td", "return_40td",
-                      "return_60td", "maximum_favorable_excursion", "maximum_adverse_excursion"):
+                      "return_60td", "maximum_favorable_excursion", "maximum_adverse_excursion",
+                      *(field for field in OUTCOME_FIELDS if field.startswith("observed_"))):
             if row[field]:
                 number(row[field])
+        if row["evaluation_method_version"].startswith("turn-v1"):
+            validate_market_outcome(row, forecast, evaluated)
+            continue
         if status in SCORED:
             classification = forecast["forecast_classification"]
             source = sources[forecast["source_id"]]
@@ -283,6 +294,60 @@ def validate_outcomes(rows, forecasts, sources):
     return outcomes
 
 
+def validate_market_outcome(row, forecast, evaluated):
+    from .evaluation import METHODS, match_fields, matched_status, outcome_digest, plan_evaluation
+    from .sessions import CALENDAR_VERSION, POSITIONS, shift
+
+    identifier = row["outcome_id"]
+    method = row["evaluation_method_version"]
+    require(method in METHODS and row["calendar_version"] == CALENDAR_VERSION,
+            f"{identifier}: unknown evaluation method or calendar")
+    through = iso_date(row["market_as_of"])
+    final_after = iso_date(row["window_finalization_date"])
+    lead = iso_date(row["evaluation_lead_date"])
+    plan = plan_evaluation(forecast, lead, METHODS[method])
+    require(through in POSITIONS and final_after in POSITIONS and through <= evaluated,
+            f"{identifier}: invalid evaluation session chronology")
+    require(final_after == plan.final_after, f"{identifier}: incorrect evaluation finalization date")
+    require(row["projected_reference_session"] == (plan.reference.isoformat() if plan.reference else ""),
+            f"{identifier}: incorrect projected reference session")
+    require(row["market_data_source"] and re.fullmatch(r"[0-9a-f]{64}", row["market_data_sha256"]),
+            f"{identifier}: missing market data provenance")
+    require(timestamp(row["market_data_retrieved_at"]).astimezone(MARKET_TZ).date() >= evaluated,
+            f"{identifier}: retrieval predates evaluation date")
+    require(identifier == f"{row['forecast_id']}-{outcome_digest(row)}", f"{identifier}: invalid outcome digest")
+    status, verification = row["outcome_status"], row["outcome_verification_status"]
+    actual, confirmation = row["actual_turning_point_date"], row["confirmation_date"]
+    if actual:
+        turn, actual_type = iso_date(actual), row["actual_turning_point_type"]
+        require(confirmation and turn in plan.candidates and shift(turn, METHODS[method]) == iso_date(confirmation) <= through
+                and actual_type in {"high", "low"} and row["actual_turning_point_price"] and number(row["actual_turning_point_price"]) > 0,
+                f"{identifier}: invalid confirmed turn")
+        fields = match_fields(plan, forecast["expected_turning_point"], actual_type, turn)
+        for field, value in fields.items():
+            require(row[field] == value, f"{identifier}: inconsistent {field}")
+        if status in SCORED:
+            require(status == matched_status(fields), f"{identifier}: outcome status disagrees with the confirmed turn")
+    else:
+        for field in ("actual_turning_point_type", "actual_turning_point_price", "calendar_day_error", "trading_day_error",
+                      "absolute_timing_error", "direction_correct"):
+            require(not row[field], f"{identifier}: {field} requires a confirmed turn")
+        window_flag = "false" if status == "miss" else ""
+        for field in ("within_forecast_window", "within_secondary_window"):
+            require(row[field] == window_flag, f"{identifier}: inconsistent {field} without a confirmed turn")
+    if status in SCORED:
+        require(through >= final_after and verification == "verified_full_window",
+                f"{identifier}: final outcome requires complete evaluation window")
+        require(bool(actual) == (status in {"confirmed_hit", "near_miss", "direction_incorrect"}),
+                f"{identifier}: inconsistent confirmed turn")
+    elif status == "awaiting_confirmation":
+        require(through < final_after and verification == ("confirmed_local_turn" if actual else "awaiting_window_completion"),
+                f"{identifier}: inconsistent provisional outcome")
+    else:
+        require(status == "insufficient_data" and verification == "incomplete_ohlc" and not actual,
+                f"{identifier}: inconsistent market-data status")
+
+
 def load_sources(root):
     sources = indexed(read_rows(root / "sources" / "source_manifest.csv", SOURCE_FIELDS), "source_id",
                       "analyst presentation_date chart_title verification_status")
@@ -292,19 +357,25 @@ def load_sources(root):
         if acquired:
             require(iso_date(acquired) >= presented, f"{identifier}: acquisition predates the source")
         require(source["verification_status"] in SOURCE_STATUSES, f"{identifier}: invalid source status")
+        digest = source["artifact_sha256"]
+        if digest or source["original_filename"].startswith("private-archive:/"):
+            require(re.fullmatch(r"[0-9a-f]{64}", digest), f"{identifier}: invalid or missing artifact SHA-256")
         if source["verification_status"] == "verified":
             require(acquired and (source["original_filename"].strip() or source["source_url"].strip()),
                     f"{identifier}: verified source needs an acquisition date and an artifact reference")
     return sources
 
 
-def validate_registry(root=ROOT, incoming=(), *, write=False, register="forecasts"):
+def validate_registry(root=ROOT, incoming=(), *, write=False, register="forecasts", evaluated=False):
     """Validate all registers and append the selected batch under one directory lock."""
+    from .provenance import PROVENANCE_FIELDS
+
     data = root / "data"
     registers = {
         "forecasts": (data / "cycle_forecasts.csv", FORECAST_FIELDS),
         "outcomes": (data / "cycle_forecast_outcomes.csv", OUTCOME_FIELDS),
         "evidence": (data / "cycle_forecast_evidence.csv", EVIDENCE_FIELDS),
+        "provenance": (data / "cycle_forecast_provenance.csv", PROVENANCE_FIELDS),
     }
     # Lock the directory inode so concurrent writers share a lock after replacing a CSV.
     directory = os.open(data, os.O_RDONLY)
@@ -316,6 +387,14 @@ def validate_registry(root=ROOT, incoming=(), *, write=False, register="forecast
         if register == "forecasts":
             additions = new_forecasts(rows[register], incoming) if incoming else []
         else:
+            if register == "outcomes":
+                require(evaluated or not any(row["evaluation_method_version"].startswith("turn-v1") for row in incoming),
+                        "Market-data outcomes must be generated by the evaluator")
+                if evaluated:
+                    # A retry of the same evaluation retains its first retrieval timestamp.
+                    retrieval = {row["outcome_id"]: row["market_data_retrieved_at"] for row in rows[register]}
+                    incoming = [row | {"market_data_retrieved_at": retrieval.get(row["outcome_id"], row["market_data_retrieved_at"])}
+                                for row in incoming]
             additions = new_rows(rows[register], incoming, fields[0])
         rows[register].extend(additions)
         counts = review_data(data, sources, **rows)
@@ -326,9 +405,12 @@ def validate_registry(root=ROOT, incoming=(), *, write=False, register="forecast
         os.close(directory)
 
 
-def review_data(data, sources, forecasts, outcomes, evidence):
+def review_data(data, sources, forecasts, outcomes, evidence, provenance):
+    from .provenance import validate_provenance
+
     forecasts = validate_forecasts(forecasts, sources, evidence)
     outcomes = validate_outcomes(outcomes, forecasts, sources)
+    provenance = validate_provenance(provenance, forecasts, sources)
     observations = indexed(read_rows(data / "cycle_observations.csv", OBSERVATION_FIELDS), "observation_id",
                            "analyst model_id model_version instrument turning_point_date turning_point_type source_id verification_status")
     parameters = indexed(read_rows(data / "cycle_model_parameters.csv", PARAMETER_FIELDS), "parameter_id",
@@ -345,7 +427,8 @@ def review_data(data, sources, forecasts, outcomes, evidence):
         source = sources.get(row["source_id"])
         require(source and source["analyst"] == row["analyst"], f"{row['source_id']}: missing or mismatched source")
     return {"forecasts": len(forecasts), "outcomes": len(outcomes), "sources": len(sources),
-            "observations": len(observations), "parameters": len(parameters), "evidence": len(evidence)}
+            "observations": len(observations), "parameters": len(parameters), "evidence": len(evidence),
+            "provenance": len(provenance)}
 
 
 def new_forecasts(original, incoming):

@@ -174,6 +174,16 @@ class TestCycleEvaluation(unittest.TestCase):
         self.assertIn("Finalized forecasts **n = 1**", repository)
         self.assertIn("Finalized forecasts **n = 0**", publication)
 
+    def test_aggregate_key_separates_model_versions_and_unspecified_direction(self):
+        by_id = {row["forecast_id"]: row for row in self.forecasts}
+        directional, unspecified = by_id["SH-001"], by_id["SH-008"]
+        self.assertNotEqual(reporting.cohort_key(directional), reporting.cohort_key(unspecified))
+        same_version = unspecified | {"model_version": directional["model_version"]}
+        self.assertNotEqual(reporting.cohort_key(directional), reporting.cohort_key(same_version))
+        same_direction = directional | {"model_version": unspecified["model_version"]}
+        self.assertNotEqual(reporting.cohort_key(same_direction), reporting.cohort_key(unspecified))
+        self.assertEqual(reporting.cohort_key(by_id["SH-008"]), reporting.cohort_key(by_id["SH-009"]))
+
     def test_later_failed_refresh_preserves_final_score_and_evidence_lead(self):
         row = self.forecasts[2]
         target, lead = date(2027, 4, 9), date(2026, 12, 2)

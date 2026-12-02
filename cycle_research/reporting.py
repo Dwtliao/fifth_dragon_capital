@@ -45,6 +45,12 @@ def latest_outcomes(outcomes, as_of):
     return latest, failed
 
 
+def cohort_key(forecast):
+    """Keep model versions and direction-unspecified forecasts out of directional statistics."""
+    direction = "direction unspecified" if forecast["expected_turning_point"] == "trend_change" else "directional"
+    return forecast["analyst"], forecast["model_id"], forecast["model_version"], forecast["instrument"], direction
+
+
 def target_label(row):
     return row["projected_date"] or f"{row['projected_window_start']} to {row['projected_window_end']}"
 
@@ -110,7 +116,7 @@ def render(forecasts, sources, provenance, outcomes, as_of, horizon):
             completed.append(row)
             if (identifier in chosen and row["outcome_status"] in SCORED
                     and iso_date(row["evaluation_lead_date"]) == grade.lead_date):
-                key = (forecast["analyst"], forecast["model_id"], forecast["instrument"])
+                key = cohort_key(forecast)
                 aggregate[grade.eligibility][key].append(row)
 
     lines.extend(["", "## Timing and market behavior", "",
@@ -148,7 +154,7 @@ def render(forecasts, sources, provenance, outcomes, as_of, horizon):
         count = sum(map(len, groups.values()))
         lines.extend(["", f"### {label}", "", f"Finalized forecasts **n = {count}**."])
         if groups:
-            lines.extend(["", "| Analyst / model / instrument | n | Matched | Hit | Near miss | Miss | Wrong direction | Ambiguous | Primary window | Secondary window | Direction accuracy | Mean abs. | Median abs. | RMSE | Mean signed |",
+            lines.extend(["", "| Analyst / model / version / instrument / direction | n | Matched | Hit | Near miss | Miss | Wrong direction | Ambiguous | Primary window | Secondary window | Direction accuracy | Mean abs. | Median abs. | RMSE | Mean signed |",
                           "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"])
         for key, rows in sorted(groups.items()):
             lines.append("| " + " | ".join([" / ".join(key), *map(str, performance(rows))]) + " |")

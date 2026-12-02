@@ -125,7 +125,7 @@ class TestCycleRegistry(unittest.TestCase):
             root = Path(temp)
             shutil.copytree(registry.ROOT / "sources", root / "sources")
             path = root / "sources" / "source_manifest.csv"
-            source = self.sources["SH-SRC-001"] | {"verification_status": "verified"}
+            source = self.sources["SH-SRC-001"] | {"verification_status": "verified", "date_acquired": "", "original_filename": ""}
             for changes in ({"date_acquired": "2026-12-02"}, {"original_filename": "test-source.pdf"}):
                 with path.open("w", newline="") as stream:
                     writer = csv.DictWriter(stream, fieldnames=registry.SOURCE_FIELDS)
@@ -176,6 +176,8 @@ class TestCycleRegistry(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             shutil.copytree(registry.ROOT, root / "cycle_research")
+            (root / "morning_brief").mkdir()
+            shutil.copy2(registry.ROOT.parent / "morning_brief" / "event_dates.py", root / "morning_brief")
             (root / "scripts").mkdir()
             script = root / "scripts" / "update_cycle_forecasts.py"
             shutil.copy2(registry.ROOT.parent / "scripts" / script.name, script)

@@ -1,0 +1,29 @@
+parameter_id,analyst,model_id,model_version,parameter_set,parameter,value,unit,source_id,notes
+SH-P-001,Stan Harley,spx_trading_day,2026-11-18,analyst_reported_regression,observations,5,count,SH-SRC-001,
+SH-P-002,Stan Harley,spx_trading_day,2026-11-18,analyst_reported_regression,degrees_of_freedom,3,count,SH-SRC-001,
+SH-P-003,Stan Harley,spx_trading_day,2026-11-18,analyst_reported_regression,intercept,8333.20,source_index,SH-SRC-001,Original Y-axis index origin requires verification.
+SH-P-004,Stan Harley,spx_trading_day,2026-11-18,analyst_reported_regression,cycle_coefficient,82.10,trading_days,SH-SRC-001,
+SH-P-005,Stan Harley,spx_trading_day,2026-11-18,analyst_reported_regression,coefficient_standard_error,0.75,trading_days,SH-SRC-001,
+SH-P-006,Stan Harley,spx_trading_day,2026-11-18,analyst_reported_regression,residual_standard_error,2.3875,trading_days,SH-SRC-001,
+SH-P-007,Stan Harley,spx_trading_day,2026-11-18,analyst_reported_regression,r_squared,0.999746,ratio,SH-SRC-001,
+SH-P-008,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,observations,13,count,SH-SRC-004,
+SH-P-009,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,degrees_of_freedom,11,count,SH-SRC-004,
+SH-P-010,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,intercept,3664.68,source_index,SH-SRC-004,Original Y-axis index origin requires verification.
+SH-P-011,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,cycle_coefficient,52.9543,calendar_weeks,SH-SRC-004,
+SH-P-012,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,coefficient_standard_error,0.317,calendar_weeks,SH-SRC-004,
+SH-P-013,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,residual_standard_error,2.122,calendar_weeks,SH-SRC-004,
+SH-P-014,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,r_squared,0.99961,ratio,SH-SRC-004,
+SH-P-015,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,relative_residual_error,4.01,percent,SH-SRC-004,
+SH-P-016,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,short_duration,20.2,calendar_weeks,SH-SRC-004,
+SH-P-017,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,long_duration,32.7,calendar_weeks,SH-SRC-004,
+SH-P-018,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,short_increment,0.382,ratio,SH-SRC-004,
+SH-P-019,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_regression,long_increment,0.618,ratio,SH-SRC-004,
+SH-P-020,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_theory,short_duration,19.9,calendar_weeks,SH-SRC-003,Approximate theoretical duration.
+SH-P-021,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_theory,long_duration,32.2,calendar_weeks,SH-SRC-003,Approximate theoretical duration.
+SH-P-022,Stan Harley,spx_weekly_primary,2026-12-02,analyst_reported_theory,combined_duration,52.1,calendar_weeks,SH-SRC-003,Approximate theoretical duration.
+SH-P-023,Stan Harley,spx_monthly_primary,2026-12-02,analyst_reported_theory,short_lucas_number,76,count,SH-SRC-002,
+SH-P-024,Stan Harley,spx_monthly_primary,2026-12-02,analyst_reported_theory,median_lucas_number,123,count,SH-SRC-002,
+SH-P-025,Stan Harley,spx_monthly_primary,2026-12-02,analyst_reported_theory,extended_lucas_number,199,count,SH-SRC-002,
+SH-P-026,Stan Harley,spx_monthly_primary,2026-12-02,analyst_reported_theory,short_duration,30.4,calendar_months,SH-SRC-002,
+SH-P-027,Stan Harley,spx_monthly_primary,2026-12-02,analyst_reported_theory,median_duration,49.2,calendar_months,SH-SRC-002,
+SH-P-028,Stan Harley,spx_monthly_primary,2026-12-02,analyst_reported_theory,extended_duration,79.6,calendar_months,SH-SRC-002,

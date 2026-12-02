@@ -2,6 +2,8 @@
 
 A Python CLI that syncs E*TRADE account data to a local Postgres database and builds a personal finance analytics layer on top of it. Pulls accounts, balances, positions, transactions, and orders; constructs a normalized ledger; runs FIFO cost basis matching; and exposes everything through a Streamlit dashboard.
 
+[Market cycle research](cycle_research/README.md) tracks dated forecasts, source evidence and outcomes for prospective validation.
+
 ---
 
 ## Prerequisites

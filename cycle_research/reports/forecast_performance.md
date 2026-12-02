@@ -13,8 +13,8 @@ As of **2026-12-02**. Timing uses completed New York market sessions.
 | SH-005 | 2027-10 | conditional | E0 · no qualifying evidence | 2026-12-02 | 2026-12-02 | — | unverified | excluded | pending | pending |
 | SH-006 | 2029-05 | conditional | E0 · no qualifying evidence | 2026-12-02 | 2026-12-02 | — | unverified | excluded | pending | pending |
 | SH-007 | 2031-Q4 | conditional | E0 · no qualifying evidence | 2026-12-02 | 2026-12-02 | — | unverified | excluded | pending | pending |
-| SH-008 | 2027-02-05 | prospective | E0 · no qualifying evidence | 2026-12-02 | 2026-12-02 | — | unverified | excluded | pending | pending |
-| SH-009 | 2027-03-23 | prospective | E0 · no qualifying evidence | 2026-12-02 | 2026-12-02 | — | unverified | excluded | pending | pending |
+| SH-008 | 2027-02-05 | prospective | E2 · timestamped repository record | 2026-12-02 | 2026-12-02 | — | pending | repository tracking | pending | pending |
+| SH-009 | 2027-03-23 | prospective | E2 · timestamped repository record | 2026-12-02 | 2026-12-02 | — | pending | repository tracking | pending | pending |
 
 ## Timing and market behavior
 

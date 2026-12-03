@@ -122,20 +122,39 @@ def extract_coverage(days, meta):
     return start, through, missing, extra, confirmed
 
 
+def retrieval_time(meta):
+    """The retrieval timestamp. It must carry a timezone offset so extracts compare unambiguously."""
+    name = meta.get("filename", "sidecar")
+    try:
+        moment = datetime.fromisoformat(meta["retrieved_at"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"{name}: retrieved_at must be an ISO timestamp with a timezone offset") from exc
+    require(moment.utcoffset() is not None, f"{name}: retrieved_at has no timezone offset")
+    return moment
+
+
+def last_session(csv_path):
+    """The latest session date actually present in an extract."""
+    with csv_path.open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file, strict=True)
+        require("date" in (reader.fieldnames or []), f"{csv_path.name}: no date column")
+        days = [iso_date(row["date"]) for row in reader]
+    require(days, f"{csv_path.name}: extract holds no sessions")
+    return max(days)
+
+
 def select_extracts(directory, pattern):
     """The newest verified extract matching `pattern`, with the sidecars of the older ones it supersedes.
 
-    Newest means the latest covered-through date, then the latest retrieval time. Filenames are not used, because a
-    tagged re-retrieval can sort before the original. Every candidate is hash-verified.
+    Newest means the latest session actually present, then the latest retrieval time. The requested window is for
+    validation only: an extract that asked for more than the provider returned must not displace a complete one.
+    Filenames are not used, because a tagged re-retrieval can sort before the original. Every candidate is
+    hash-verified.
     """
     found = []
     for path in sorted(Path(directory).glob(pattern)):
         meta = read_sidecar(path)
-        try:
-            retrieved = datetime.fromisoformat(meta["retrieved_at"])
-        except (KeyError, ValueError) as exc:
-            raise ValueError(f"{path.name}: sidecar has no readable retrieved_at timestamp") from exc
-        found.append((requested_coverage(meta)[1], retrieved, path.name, path, meta))
+        found.append((last_session(path), retrieval_time(meta), path.name, path, meta))
     require(found, f"No archived extract matches {pattern} in {directory}")
     found.sort(key=lambda item: item[:3])
     return found[-1][3], found[-1][4], [item[4] for item in found[:-1]]
@@ -147,4 +166,5 @@ def read_sidecar(csv_path):
     meta = json.loads(sidecar.read_text(encoding="utf-8"))
     require(meta["filename"] == csv_path.name, f"{sidecar.name}: sidecar names a different file")
     require(meta["csv_sha256"] == sha256_file(csv_path), f"{csv_path.name}: file hash does not match its sidecar")
+    retrieval_time(meta)  # reject a timestamp that is unreadable or lacks a timezone offset
     return meta

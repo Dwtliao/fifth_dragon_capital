@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -137,7 +138,7 @@ def main():
     parser.add_argument("--archive-dir", type=Path, default=DEFAULT_ARCHIVE)
     parser.add_argument("--new-retrieval", nargs="?", const="auto", type=retrieval_tag, metavar="TAG",
                         help="Fetch again into new extracts instead of reusing the archive for this window, for example after a "
-                             "provider backfills an incomplete snapshot. The tag names the extracts and defaults to the retrieval time. "
+                             "provider backfills an incomplete snapshot. The tag names the extracts and defaults to the retrieval time plus a random suffix. "
                              "Re-run with the same tag to continue after a partial failure. Earlier extracts are never modified.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -150,7 +151,7 @@ def main():
         retrieved = now.astimezone(MARKET_TZ).isoformat(timespec="seconds")
         tag = args.new_retrieval
         if tag == "auto":
-            tag = now.strftime("r%Y%m%dT%H%M%SZ")
+            tag = now.strftime("r%Y%m%dT%H%M%SZ") + secrets.token_hex(3)  # unique even within one second
         if tag:
             logging.info("New retrieval tag %s. After a failure, re-run with --new-retrieval %s to continue this retrieval", tag, tag)
         label = f"{through}-{tag}" if tag else str(through)

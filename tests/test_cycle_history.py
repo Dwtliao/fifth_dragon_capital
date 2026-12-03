@@ -18,6 +18,7 @@ from cycle_research.registry import ROOT
 
 D = Decimal
 REQUEST = {"start": "2024-01-02", "through": "2024-01-02"}
+RETRIEVED = "2024-01-03T00:00:00-05:00"
 
 
 def load_script(name):
@@ -82,7 +83,7 @@ class TestHistory(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(path.with_suffix(".json").stat().st_mode), 0o600)
             self.assertIn("Private archive only", meta["license"])
             with self.assertRaisesRegex(ValueError, "immutable"):
-                archive.write_extract(directory, "x", ["date", "close"], [["2024-01-02", "11.00"]], {}, "t", REQUEST)
+                archive.write_extract(directory, "x", ["date", "close"], [["2024-01-02", "11.00"]], {}, RETRIEVED, REQUEST)
             path.write_text("date,close\n2024-01-02,99.00\n")
             with self.assertRaisesRegex(ValueError, "does not match"):
                 history.read_sidecar(path)
@@ -116,13 +117,13 @@ class TestHistory(unittest.TestCase):
         archive = load_script("archive_spx_history")
         inside = ROOT.parent / "archive_probe_not_created"
         with self.assertRaisesRegex(ValueError, "inside the checkout"):
-            archive.write_extract(inside, "x", ["date", "close"], [["2024-01-02", "10.00"]], {}, "t", REQUEST)
+            archive.write_extract(inside, "x", ["date", "close"], [["2024-01-02", "10.00"]], {}, RETRIEVED, REQUEST)
         self.assertFalse(inside.exists())
         with tempfile.TemporaryDirectory() as directory:
             link = Path(directory) / "link"
             link.symlink_to(ROOT)  # a symlink into the checkout resolves to the checkout
             with self.assertRaisesRegex(ValueError, "inside the checkout"):
-                archive.write_extract(link / "sub", "x", ["date", "close"], [["2024-01-02", "10.00"]], {}, "t", REQUEST)
+                archive.write_extract(link / "sub", "x", ["date", "close"], [["2024-01-02", "10.00"]], {}, RETRIEVED, REQUEST)
             self.assertEqual(list(ROOT.glob("sub")), [])
         with self.assertRaisesRegex(ValueError, "inside the checkout"):
             history.require_private(ROOT.parent)
@@ -132,7 +133,7 @@ class TestHistory(unittest.TestCase):
         previous = os.umask(0)
         try:
             with tempfile.TemporaryDirectory() as directory:
-                path, _ = archive.write_extract(Path(directory), "x", ["date", "close"], [["2024-01-02", "10.00"]], {}, "t", REQUEST)
+                path, _ = archive.write_extract(Path(directory), "x", ["date", "close"], [["2024-01-02", "10.00"]], {}, RETRIEVED, REQUEST)
                 for written in (path, path.with_suffix(".json")):
                     self.assertEqual(stat.S_IMODE(written.stat().st_mode), 0o600)
                 self.assertEqual([p.name for p in Path(directory).iterdir() if p.name.startswith(".tmp-")], [])
@@ -141,7 +142,7 @@ class TestHistory(unittest.TestCase):
 
     def test_interrupted_publish_stays_private_and_a_retry_recovers(self):
         archive = load_script("archive_spx_history")
-        args = (["date", "close"], [["2024-01-02", "10.00"]], {"provider": "P"}, "t", REQUEST)
+        args = (["date", "close"], [["2024-01-02", "10.00"]], {"provider": "P"}, RETRIEVED, REQUEST)
         previous = os.umask(0)
         try:
             with tempfile.TemporaryDirectory() as directory:
@@ -170,7 +171,7 @@ class TestHistory(unittest.TestCase):
 
     def test_failure_before_publishing_leaves_nothing_and_retries_cleanly(self):
         archive = load_script("archive_spx_history")
-        args = (["date", "close"], [["2024-01-02", "10.00"]], {}, "t", REQUEST)
+        args = (["date", "close"], [["2024-01-02", "10.00"]], {}, RETRIEVED, REQUEST)
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
             real, calls = archive.write_private, []
@@ -323,9 +324,9 @@ THREE = [["SPX", "2024-07-02", "10", "12", "9", "11"], ["SPX", "2024-07-03", "10
 FRED_ROWS = [["2024-07-02", "11"], ["2024-07-03", "11"], ["2024-07-05", "11"]]
 
 
-def run_archive(directory, flags, yahoo, fred, hour):
+def run_archive(directory, flags, yahoo, fred, hour, archive=None):
     """Run the archive CLI for a fixed requested window at a fixed retrieval time."""
-    archive = load_script("archive_spx_history")
+    archive = archive or load_script("archive_spx_history")
     moment = datetime(2024, 7, 5, hour, 30, 15, tzinfo=timezone.utc)
 
     class Frozen(datetime):
@@ -394,9 +395,19 @@ class TestNewRetrieval(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "No archived extract"):
                 history.select_extracts(directory, "*-missing.csv")
             sidecar = directory / "2024-07-05-yahoo-spx-ohlc.json"
-            sidecar.write_text(sidecar.read_text().replace(history.read_sidecar(directory / "2024-07-05-yahoo-spx-ohlc.csv")["retrieved_at"], "t"))
-            with self.assertRaisesRegex(ValueError, "no readable retrieved_at"):
-                history.select_extracts(directory, "*-yahoo-spx-ohlc.csv")
+            original = sidecar.read_text()
+            stamp = history.read_sidecar(directory / "2024-07-05-yahoo-spx-ohlc.csv")["retrieved_at"]
+            for bad, message in (("t", "must be an ISO timestamp with a timezone offset"),
+                                 ("2024-07-05T21:00:00", "no timezone offset")):
+                sidecar.write_text(original.replace(stamp, bad))
+                with self.subTest(timestamp=bad):
+                    for call in (lambda: history.select_extracts(directory, "*-yahoo-spx-ohlc.csv"),
+                                 lambda: history.read_sidecar(directory / "2024-07-05-yahoo-spx-ohlc.csv")):
+                        with self.assertRaisesRegex(ValueError, message):
+                            call()
+            sidecar.write_text(original)
+            restored = history.retrieval_time(history.read_sidecar(directory / "2024-07-05-yahoo-spx-ohlc.csv"))
+            self.assertIsNotNone(restored.utcoffset())  # a valid sidecar carries a timezone offset
 
     def test_the_same_tag_continues_a_partial_new_retrieval(self):
         calls = {"yahoo": 0, "fred": 0}
@@ -416,15 +427,60 @@ class TestNewRetrieval(unittest.TestCase):
             self.assertEqual((directory / "2024-07-05-r2-yahoo-spx-ohlc.csv").read_bytes(), first)
             self.assertTrue((directory / "2024-07-05-r2-fred-sp500-close.csv").exists())
 
-    def test_an_automatic_tag_comes_from_the_retrieval_time(self):
+    def test_an_automatic_tag_has_the_retrieval_time_and_a_unique_suffix(self):
         calls = {"yahoo": 0, "fred": 0}
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
             yahoo, fred = self.fetchers(THREE, calls)
-            with self.assertLogs(level="INFO") as logs:
-                self.assertEqual(run_archive(directory, ["--new-retrieval"], yahoo, fred, 21), 0)
-            self.assertTrue((directory / "2024-07-05-r20240705T213015Z-yahoo-spx-ohlc.csv").exists())
-            self.assertTrue(any("re-run with --new-retrieval r20240705T213015Z" in line for line in logs.output))
+            archive = load_script("archive_spx_history")
+            with mock.patch.object(archive.secrets, "token_hex", return_value="aaaaaa"), self.assertLogs(level="INFO") as logs:
+                self.assertEqual(run_archive(directory, ["--new-retrieval"], yahoo, fred, 21, archive=archive), 0)
+            self.assertTrue((directory / "2024-07-05-r20240705T213015Zaaaaaa-yahoo-spx-ohlc.csv").exists())
+            self.assertTrue(any("re-run with --new-retrieval r20240705T213015Zaaaaaa" in line for line in logs.output))
+
+    def test_two_bare_retrievals_in_one_second_make_separate_extracts(self):
+        calls = {"yahoo": 0, "fred": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            yahoo, fred = self.fetchers(THREE, calls)
+            archive = load_script("archive_spx_history")
+            with mock.patch.object(archive.secrets, "token_hex", side_effect=["aaaaaa", "bbbbbb"]):
+                self.assertEqual(run_archive(directory, ["--new-retrieval"], yahoo, fred, 21, archive=archive), 0)
+                first = {p.name: p.read_bytes() for p in directory.iterdir()}
+                self.assertEqual(run_archive(directory, ["--new-retrieval"], yahoo, fred, 21, archive=archive), 0)  # same clock second
+            self.assertEqual(calls, {"yahoo": 2, "fred": 2})  # the second command fetched instead of reusing
+            self.assertEqual(len(list(directory.glob("*-yahoo-spx-ohlc.csv"))), 2)
+            self.assertEqual({n: b for n, b in ((p.name, p.read_bytes()) for p in directory.iterdir()) if n in first}, first)
+            with mock.patch.object(archive.secrets, "token_hex", side_effect=["aaaaaa"]):
+                with self.assertLogs(level="INFO") as logs:  # an explicit tag, unlike an automatic one, is a retry
+                    self.assertEqual(run_archive(directory, ["--new-retrieval", "r20240705T213015Zaaaaaa"], yahoo, fred, 21, archive=archive), 0)
+            self.assertEqual(calls, {"yahoo": 2, "fred": 2})
+            self.assertTrue(any("reusing the verified archive" in line for line in logs.output))
+
+    def test_selection_ranks_by_the_last_session_present_not_the_requested_window(self):
+        calls = {"yahoo": 0, "fred": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            complete, fred = self.fetchers(THREE, calls)
+            short, _ = self.fetchers(THREE[:-1], calls)
+            run_archive(directory, [], complete, fred, 21)
+            run_archive(directory, ["--new-retrieval", "late"], short, fred, 23)  # newer, same request, bars end a session early
+            late = history.read_sidecar(directory / "2024-07-05-late-yahoo-spx-ohlc.csv")
+            self.assertEqual(late["requested"]["through"], "2024-07-05")
+            chosen, meta, older = history.select_extracts(directory, "*-yahoo-spx-ohlc.csv")
+            self.assertEqual(chosen.name, "2024-07-05-yahoo-spx-ohlc.csv")  # the complete extract keeps its place
+            self.assertEqual([m["filename"] for m in older], ["2024-07-05-late-yahoo-spx-ohlc.csv"])
+            self.assertEqual(history.last_session(chosen), date(2024, 7, 5))
+            # With equal last sessions the later retrieval wins.
+            run_archive(directory, ["--new-retrieval", "again"], complete, fred, 23)
+            self.assertEqual(history.select_extracts(directory, "*-yahoo-spx-ohlc.csv")[0].name, "2024-07-05-again-yahoo-spx-ohlc.csv")
+            empty = directory / "x-empty-yahoo-spx-ohlc.csv"
+            empty.write_text("instrument,date,open,high,low,close\n")
+            archive = load_script("archive_spx_history")
+            empty.with_suffix(".json").write_text(json.dumps({"filename": empty.name, "retrieved_at": RETRIEVED,
+                                                              "csv_sha256": history.sha256_file(empty), "requested": REQUEST}))
+            with self.assertRaisesRegex(ValueError, "holds no sessions"):
+                history.select_extracts(directory, "*-yahoo-spx-ohlc.csv")
 
     def test_a_tag_must_be_a_plain_label(self):
         calls = {"yahoo": 0, "fred": 0}

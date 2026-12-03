@@ -11,11 +11,11 @@ Last updated December 3, 2026. Keep this file current as work is reviewed and me
 | E2 provenance for SH-008 and SH-009 | Merged | PR #101, `315854a` |
 | SH-001 market verification | Wait for the completed December 7, 2026 session | [Task 1](#task-1--complete-the-sh-001-market-check-after-december-7) |
 | Phase 3 regression reproduction | Merged: PR #102, `61ab2ed` | [Task 2](#task-2--reproduce-the-three-harley-regressions) |
-| Phase 3 walk-forward validation | `walk-v1` analyst-turn replay merged in PR #103, `6b04a29`. The analyst-turn audit against OHLC is done on a feature branch. The independent cohort remains open | [Task 3](#task-3--build-expanding-window-validation) |
+| Phase 3 walk-forward validation | `walk-v1` analyst-turn replay merged in PR #103, `6b04a29`. The analyst-turn audit (Task 3A) merged in PR #108, `bc1b01e`. The `indep-v1` protocol for the independent cohort is frozen in draft PR #109 and its implementation remains open | [Task 3](#task-3--build-expanding-window-validation) |
 | Historical SPX data sourcing | Yahoo OHLC archived for 2019 onward. Reuse it for research and refresh on demand. Archive and verification tooling merged in PRs #105 and #106, and the TradingView normalizer in PR #107 | [Historical data sourcing](#historical-data-sourcing) |
 | Phase 3 benchmarks | Not started | [Task 4](#task-4--compare-against-benchmarks) |
 
-**Resume order.** Task 3A is done on a feature branch and awaits review. Complete Task 1 once Yahoo supplies the completed December 7 session. Build the independent cohort in Task 3B after the analyst-turn audit, then run Task 4 against the frozen cohort. Start new code work from updated `main` on a feature branch, following the [development conventions](../CLAUDE.md).
+**Resume order.** Task 3A is merged in PR #108. Complete Task 1 once Yahoo supplies the completed December 7 session. Implement the independent cohort in Task 3B under the frozen `indep-v1` protocol, then run Task 4 against the frozen cohort. Start new code work from updated `main` on a feature branch, following the [development conventions](../CLAUDE.md).
 
 Keep forecasts, outcomes, provenance and research outputs distinct. Use the importer for forecast and provenance additions. Leave frozen terms intact and append a revision when a forecast changes. Keep the five source screenshots and raw provider extracts in the private archive. The public repository carries the filenames, hashes, acquisition dates and source notes. [Source manifest](sources/source_manifest.csv)
 

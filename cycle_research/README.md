@@ -2,6 +2,8 @@
 
 Can cycle forecasts identify meaningful market turning-point windows more accurately than simple benchmarks? The registry preserves what was known at forecast time so that future evaluations can answer that question. It is a research tool for monitoring SPX and other instruments.
 
+The [project handoff](PROJECT_HANDOFF.md) tracks the next coding tasks, their verification criteria and open research evidence.
+
 | File | Contents |
 |---|---|
 | [Forecast register](data/cycle_forecasts.csv) | Original targets, timing, direction, source and revision history |
@@ -10,6 +12,9 @@ Can cycle forecasts identify meaningful market turning-point windows more accura
 | [Outcome register](data/cycle_forecast_outcomes.csv) | Status and evaluation results by forecast and methodology version |
 | [Historical observations](data/cycle_observations.csv) | Transcribed model fit inputs and reported intervals |
 | [Model parameters](data/cycle_model_parameters.csv) | Analyst-reported theory and regression parameters, identified by parameter set |
+| [Regression inputs](data/cycle_regression_inputs.csv) | Rows printed in the three fit spreadsheets: source row, date, increment class, printed X and Y, printed fitted value, residual and cumulative index |
+| [Printed regression statistics](data/cycle_regression_reported.csv) | Constant, standard errors, R², counts and coefficient as printed on each sheet, kept at their printed precision |
+| [Regression reproduction](reports/regression_reproduction.md) | Generated comparison of the reproduced fits with the printed values, projected dates and open conventions |
 | [Source manifest](sources/source_manifest.csv) | Presentation details and verification gaps |
 
 The [Stan Harley profile](analysts/stan_harley.md) links the three model descriptions. The [methodology](methodology.md) defines prospective eligibility and the initial evaluation rules. The [April](../market_events/market_events_2027-04.md), [October](../market_events/market_events_2027-10.md) and [November 2027](../market_events/market_events_2027-11.md) calendar entries record the monitoring windows.
@@ -51,3 +56,13 @@ python -m unittest discover -s tests -p 'test_cycle*.py' -v
 The evaluator defaults to Yahoo Finance `^GSPC` through yfinance. For a reproducible local run, pass `--ohlc-csv /path/to/spx.csv --market-data-source 'Provider, https://example.com/spx'`. The header is `instrument,date,open,high,low,close`. Use SPX cash index prices and New York session dates. Add `--retrieved-at` with the original timezone-qualified retrieval timestamp if available. `--dry-run` prints outcomes without appending. The report accepts `--output-dir` or `--dry-run` to print Markdown. Keep raw market extracts outside Git unless licensed for that use.
 
 The first evaluation used completed December 1 and earlier SPX bars from ChartExchange, with the November 20 figure cross-checked at Odin. The quote provider was accessed from its history page because the shell could not reach Yahoo Finance. The ledger preserves the inputs' source and digest and the session cutoff. [ChartExchange SPX history](https://chartexchange.com/symbol/index-spx/historical/) · [Odin SPX history](https://www.odin500.com/historical-data/spx)
+
+## Reproduce the regression fits
+
+```bash
+python scripts/reproduce_cycle_regressions.py          # rewrite the report
+python scripts/reproduce_cycle_regressions.py --check  # fail if the report is stale or a printed statistic does not reproduce
+python -m unittest discover -s tests -p 'test_cycle_regression.py' -v
+```
+
+`SH-FIT-001` is the November 18 five-observation daily fit, `SH-FIT-002` the December 2 ten-observation fractional daily fit and `SH-FIT-003` the weekly primary fit. Each input row records its printed values as displayed. `increment_class` (`start`, `unit`, `short`, `long`) defines the exact cumulative X: the sheets use unrounded 1/φ and 1 − 1/φ increments, and the displayed X is validated against them. Printed statistics are compared at their printed precision, with residuals as predicted minus actual. Projection rows leave `y_printed` blank, and the fit uses fitted rows only. The reproduction does not change the forecast, outcome or provenance registers.

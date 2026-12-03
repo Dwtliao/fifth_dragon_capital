@@ -2,11 +2,8 @@
 
 import argparse
 import csv
-import hashlib
 import io
-import json
 import logging
-import os
 import re
 import secrets
 import subprocess
@@ -17,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cycle_research import sessions
+from cycle_research.archive_io import LICENSE, publish_pair
 from cycle_research.history import DEFAULT_ARCHIVE, read_sidecar, require_private
 from cycle_research.registry import MARKET_TZ, iso_date, require
 
@@ -25,7 +23,6 @@ YAHOO = {"provider": "Yahoo Finance ^GSPC (yfinance), daily unadjusted OHLC",
          "parameters": {"interval": "1d", "auto_adjust": False}}
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=SP500&cosd={start}&coed={end}"
 FRED = {"provider": "FRED SP500 (S&P Dow Jones Indices), daily close only", "source_url": "https://fred.stlouisfed.org/series/SP500"}
-LICENSE = "Private archive only. Provider terms may restrict redistribution; do not commit or share this extract."
 
 
 def fetch_yahoo(start, through):
@@ -50,58 +47,19 @@ def fetch_fred(start, through):
     return ["date", "close"], rows
 
 
-def write_private(path, text):
-    """Create a file that is owner-only from its first byte."""
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as file:
-        file.write(text)
-        file.flush()
-        os.fsync(file.fileno())
-
-
-def quarantine_incomplete(path, sidecar_path):
-    """Move aside a half-published pair so a retry can proceed. Nothing is deleted."""
-    if path.exists() != sidecar_path.exists():
-        for orphan in (path, sidecar_path):
-            if orphan.exists():
-                target = orphan.with_name(orphan.name + ".incomplete")
-                for counter in range(2, 100):
-                    if not target.exists():
-                        break
-                    target = orphan.with_name(f"{orphan.name}.incomplete{counter}")
-                orphan.rename(target)
-                logging.warning("Moved incomplete archive file aside: %s", target.name)
-
-
 def write_extract(directory, stem, header, rows, meta, retrieved_at, requested):
     """Publish a CSV and its sidecar atomically and exclusively. The sidecar's arrival marks a complete extract."""
-    directory = Path(directory)
-    require_private(directory)
-    path = directory / f"{stem}.csv"
-    sidecar_path = path.with_suffix(".json")
-    temporaries = [directory / f".tmp-{path.name}.partial", directory / f".tmp-{sidecar_path.name}.partial"]
-    for stale in temporaries:
-        stale.unlink(missing_ok=True)
-    quarantine_incomplete(path, sidecar_path)
-    require(not path.exists() and not sidecar_path.exists(), f"{path} exists; archived extracts are immutable")
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(header)
     writer.writerows(rows)
-    text = buffer.getvalue()
     days = [row[header.index("date")] for row in rows]
-    sidecar = {"filename": path.name, **meta, "retrieved_at": retrieved_at, "requested": requested,
-               "coverage": {"first": days[0], "last": days[-1], "rows": len(rows)},
-               "csv_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "license": LICENSE}
-    try:
-        write_private(temporaries[0], text)
-        write_private(temporaries[1], json.dumps(sidecar, indent=2) + "\n")
-        os.link(temporaries[0], path)  # atomic, and fails if the name already exists
-        os.link(temporaries[1], sidecar_path)
-    finally:
-        for temporary in temporaries:
-            temporary.unlink(missing_ok=True)
-    return path, sidecar
+
+    def make_sidecar(filename, sha256):
+        return {"filename": filename, **meta, "retrieved_at": retrieved_at, "requested": requested,
+                "coverage": {"first": days[0], "last": days[-1], "rows": len(rows)}, "csv_sha256": sha256, "license": LICENSE}
+
+    return publish_pair(directory, stem, buffer.getvalue().encode("utf-8"), make_sidecar)
 
 
 def archive_provider(directory, stem, meta, fetch, start, through, retrieved, requested):

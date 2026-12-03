@@ -1,6 +1,7 @@
 """Render the archived-extract verification as Markdown. Reports dates and sizes of differences, never prices."""
 
 from datetime import date
+from decimal import Decimal
 
 from . import history
 
@@ -21,7 +22,52 @@ def difference_rows(differences):
     return [(day, field, f"{size:.2f}") for day, field, size in differences]
 
 
-def render(primary, closes, reference, superseded=None):
+NEIGHBORHOODS = (5, 3, 10, 20)
+
+
+def second_source_section(bars, closes, second, meta):
+    """Compare a candidate second OHLC source with the primary over their shared sessions. Dates and sizes only."""
+    shared = sorted(bars.keys() & second.keys())
+    primary, other = {day: bars[day] for day in shared}, {day: second[day] for day in shared}
+    differences, only_primary, only_second = history.compare_ohlc(primary, other)
+    by_field = {field: [(day, size) for day, name, size in differences if name == field] for field in ("open", "high", "low", "close")}
+    window = [day for day in shared if day >= WINDOW_START]
+    window_differences = history.compare_ohlc({d: primary[d] for d in window}, {d: other[d] for d in window})[0]
+    lines = ["", "## Second OHLC source comparison", "",
+             f"Candidate: {meta['provider']} ({meta.get('symbol', 'symbol not recorded')}, {meta.get('interval', 'interval not recorded')}). "
+             f"The retrieval time `{meta['retrieved_at']}` is {meta.get('retrieved_at_evidence', 'not evidenced')}. "
+             f"Whether this source may be used for scripted research is a separate permission question that this comparison does not settle.", "",
+             f"{len(shared)} sessions are shared with the primary extract ({shared[0]} to {shared[-1]}). The candidate also holds "
+             f"{len([d for d in second if d < min(bars)])} earlier sessions. Sessions only in the primary extract: {day_list(only_primary)}. "
+             f"Sessions in the candidate inside the primary's range but absent from it: {day_list([d for d in only_second if d >= min(bars)])}.", ""]
+    lines += table(["Field", "Sessions differing by at least 0.01"], [(field, len(items)) for field, items in by_field.items()])
+    lines += ["", f"SH-001 window: {len(window)} shared sessions from {WINDOW_START}, with {len(window_differences)} differing fields.", "",
+              "### Disputed highs and lows", ""]
+    extremes = [(field, day, size) for field in ("high", "low") for day, size in by_field[field]]
+    lines += table(["Field", "Session", "Absolute difference"], [(f, d, f"{s:.2f}") for f, d, s in sorted(extremes, key=lambda x: (x[0], x[1]))]) if extremes else ["None."]
+    lines += ["", "### Effect on turn candidates", "",
+              "The `turn-v1` extremum rule applied to both sources over the shared sessions. A candidate is a session whose low is a minimum, or high a "
+              "maximum, within the neighborhood. A disputed value matters only if it changes a candidate or its tie flag.", ""]
+    rows = []
+    for n in NEIGHBORHOODS:
+        only_a, only_b, tie_diff, count_a, count_b = history.compare_turn_candidates(primary, other, n)
+        rows.append((f"±{n}", count_a, count_b, len(only_a), len(only_b), len(tie_diff)))
+    lines += table(["Neighborhood", "Primary candidates", "Candidate-source candidates", "Only primary", "Only candidate", "Tie-flag differences"], rows)
+    consequential = sum(row[3] + row[4] + row[5] for row in rows)
+    lines += ["", ("Neither reading of a disputed value changes a detected candidate or tie flag at any neighborhood, so the disputed highs and lows "
+                   "are not consequential for turn detection." if not consequential else
+                   f"**{consequential} candidate differences** are consequential. A third source must settle the affected sessions before any turn is detected.")]
+    disputed = [day for day in shared if day in closes and abs(primary[day][3] - closes[day]) > history.TOLERANCE]
+    agrees = [day for day in disputed if abs(other[day][3] - closes[day]) <= history.TOLERANCE]
+    lines += ["", "### Closes", "",
+              f"Closes differing by at least 0.01 between the candidate and the primary extract: {len(by_field['close'])} sessions "
+              f"({sum(1 for _, size in by_field['close'] if size == Decimal('0.01'))} by exactly 0.01). Of the {len(disputed)} sessions where the primary extract and the "
+              f"independent close series disagree, the candidate matches the close series on {len(agrees)}. Unresolved: "
+              f"{day_list(sorted(set(disputed) - set(agrees)))}. Closes are reconciled separately wherever they anchor a reported return."]
+    return lines
+
+
+def render(primary, closes, reference, superseded=None, second=None):
     """`primary` and `reference` are (OHLC bars, sidecar) pairs; `closes` is a (closes, sidecar) pair."""
     bars, bars_meta = primary
     close_map, close_meta = closes
@@ -31,8 +77,10 @@ def render(primary, closes, reference, superseded=None):
              "terms may restrict redistribution. This report lists dates and the size of differences, never prices. Each extract's sidecar hash was "
              "verified against its file before comparison.", "",
              "## Sources", ""]
-    roles = (("Primary OHLC", bars, bars_meta), ("Close cross-check", close_map, close_meta),
-             ("Partial OHLC reference", ref_bars, ref_meta))
+    roles = [("Primary OHLC", bars, bars_meta), ("Close cross-check", close_map, close_meta),
+             ("Partial OHLC reference", ref_bars, ref_meta)]
+    if second:
+        roles.append(("Second OHLC source (candidate)", second[0], second[1]))
     lines += table(["Role", "Provider", "Retrieved", "Requested", "Returned", "Rows", "SHA-256"],
                    [(role, meta["provider"], meta["retrieved_at"], " to ".join(map(str, history.requested_coverage(meta))),
                      f"{min(data)} to {max(data)}", len(data), f"`{meta['csv_sha256']}`") for role, data, meta in roles])
@@ -75,6 +123,8 @@ def render(primary, closes, reference, superseded=None):
               f"{len(window)} sessions from {WINDOW_START} through {max(window) if window else WINDOW_START} are held by both extracts. Fields differing by at least 0.01: "
               f"**{len(window_differences)}**. This is a partial look only. The required window runs through December 7, 2026, and the designated second source "
               "(YCharts) has not been used yet."]
+    if second:
+        lines += second_source_section(bars, close_map, *second)
     older = [(role, meta) for role, metas in (superseded or {}).items() for meta in metas]
     if older:
         lines += ["", "## Superseded extracts", "",

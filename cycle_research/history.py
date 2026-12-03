@@ -2,8 +2,9 @@
 
 import csv
 import hashlib
+import io
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
@@ -14,6 +15,10 @@ from .sessions import EXTRA_CLOSURES
 
 REPO = ROOT.parent
 DEFAULT_ARCHIVE = REPO.parent / ".private" / REPO.name / "cycle_research" / "market_data"
+# Sessions NYSE did not hold although a weekday rule says it should have. 2018-12-05 was the national day of mourning for
+# President George H. W. Bush, and the observed TradingView export omits it. 2025-01-09 comes from the evaluator calendar.
+HISTORICAL_CLOSURES = frozenset({date(2018, 12, 5)})
+KNOWN_CLOSURES = EXTRA_CLOSURES | HISTORICAL_CLOSURES
 OHLC_FIELDS = "instrument date open high low close".split()
 CLOSE_FIELDS = "date close".split()
 TOLERANCE = Decimal("0.005")  # prices carry two decimals, so any disagreement is at least 0.01
@@ -108,10 +113,10 @@ def calendar_gaps(days, first, last):
     """
     observed = set(days)
     rule = {first + timedelta(days=i) for i in range((last - first).days + 1)
-            if is_business_day(first + timedelta(days=i))} - EXTRA_CLOSURES
+            if is_business_day(first + timedelta(days=i))} - KNOWN_CLOSURES
     missing = sorted(rule - observed)
     extra = sorted(observed - rule)
-    confirmed = sorted(day for day in EXTRA_CLOSURES if first <= day <= last and day not in observed)
+    confirmed = sorted(day for day in KNOWN_CLOSURES if first <= day <= last and day not in observed)
     return missing, extra, confirmed
 
 
@@ -168,3 +173,83 @@ def read_sidecar(csv_path):
     require(meta["csv_sha256"] == sha256_file(csv_path), f"{csv_path.name}: file hash does not match its sidecar")
     retrieval_time(meta)  # reject a timestamp that is unreadable or lacks a timezone offset
     return meta
+
+
+TRADINGVIEW_COLUMNS = ("time", "open", "high", "low", "close")
+
+
+def normalize_tradingview(raw, through=None):
+    """Turn a TradingView daily chart CSV export into `instrument,date,open,high,low,close` rows.
+
+    Only the five named columns are read. Indicator and volume columns are ignored, including repeated names such as
+    `EMA`. Dates are the export's ISO day labels, taken directly as exchange session dates. Prices keep their printed
+    precision. The data must be strictly ascending with valid OHLC bounds and must match the holiday rules (known
+    closures excepted) from its first to its last bar. When `through` is given, the last bar must reach it, so an export
+    that omits the latest completed session is rejected. Returns the rows and a summary of what was kept and ignored.
+    """
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("TradingView export is not UTF-8 text") from exc
+    table = list(csv.reader(io.StringIO(text, newline=""), strict=True))
+    require(table, "TradingView export is empty")
+    header = table[0]
+    for name in TRADINGVIEW_COLUMNS:
+        require(header.count(name) == 1, f"TradingView export needs exactly one {name!r} column, found {header.count(name)}")
+    positions = [header.index(name) for name in TRADINGVIEW_COLUMNS]
+    bars, rows = {}, []
+    for number, record in enumerate(table[1:], start=2):
+        require(len(record) == len(header), f"line {number}: wrong number of columns")
+        label = record[positions[0]].strip()
+        try:
+            day = iso_date(label)
+        except ValueError as exc:
+            raise ValueError(f"line {number}: time {label!r} is not an ISO calendar date (YYYY-MM-DD)") from exc
+        require(not rows or day > bars_last(rows), f"line {number}: dates must be unique and ascending ({day})")
+        prices = [_decimal(record[i].strip(), f"{day} {name}") for i, name in zip(positions[1:], TRADINGVIEW_COLUMNS[1:])]
+        bars[day] = tuple(prices)
+        rows.append(["SPX", day.isoformat(), *(format(price, "f") for price in prices)])
+    require(rows, "TradingView export holds no bars")
+    issues = bar_issues(bars)
+    require(not issues, f"invalid bars: {', '.join(f'{day} {kind}' for day, kind in issues[:5])}")
+    first, last = min(bars), max(bars)
+    missing, extra, confirmed = calendar_gaps(bars, first, last)
+    require(not missing and not extra,
+            f"sessions do not match the holiday rules: {len(missing)} missing ({', '.join(map(str, missing[:5]))}), "
+            f"{len(extra)} unexpected ({', '.join(map(str, extra[:5]))})")
+    if through is not None:
+        require(last >= through, f"the export ends {last}, before the expected last session {through}")
+        require(last == through, f"the export ends {last}, after the expected last session {through}")
+    ignored = [name for name in dict.fromkeys(header) if name not in TRADINGVIEW_COLUMNS]
+    extra_precision = sum(len(row[i].partition(".")[2]) > 2 for row in rows for i in range(2, 6))
+    return rows, {"first": first.isoformat(), "last": last.isoformat(), "rows": len(rows), "ignored_columns": ignored,
+                  "repeated_headers": sorted({name for name in header if header.count(name) > 1}),
+                  "fields_beyond_two_decimals": extra_precision, "known_closures_confirmed": [d.isoformat() for d in confirmed]}
+
+
+def bars_last(rows):
+    return date.fromisoformat(rows[-1][1])
+
+
+def turn_candidates(bars, neighborhood):
+    """Sessions whose low is a minimum, or high a maximum, over `neighborhood` sessions either side (turn-v1).
+
+    The value is True when the extreme is shared with another session in the window. Bars are ranked by their own date
+    order, so both sources are compared over the same sessions.
+    """
+    days = sorted(bars)
+    found = {}
+    for position in range(neighborhood, len(days) - neighborhood):
+        window = days[position - neighborhood:position + neighborhood + 1]
+        for field, index, pick in (("low", 2, min), ("high", 1, max)):
+            prices = [bars[day][index] for day in window]
+            price = bars[days[position]][index]
+            if price == pick(prices):
+                found[(days[position], field)] = prices.count(price) > 1
+    return found
+
+
+def compare_turn_candidates(first, second, neighborhood):
+    """Candidates only one source has, and candidates both have but disagree on being tied."""
+    a, b = turn_candidates(first, neighborhood), turn_candidates(second, neighborhood)
+    return sorted(set(a) - set(b)), sorted(set(b) - set(a)), sorted(key for key in set(a) & set(b) if a[key] != b[key]), len(a), len(b)

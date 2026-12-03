@@ -29,7 +29,11 @@ def main():
         if missing or extra:
             raise ValueError(f"{ohlc.name} does not cover its requested window cleanly: "
                              f"{len(missing)} requested sessions missing, {len(extra)} unexpected dates")
-        text = render(primary, (history.read_closes(close), close_meta), (history.read_ohlc(reference), reference_meta),
+        candidate = None
+        if list(args.archive_dir.glob("*-tradingview-spx-ohlc.csv")):
+            path, meta, _ = history.select_extracts(args.archive_dir, "*-tradingview-spx-ohlc.csv")
+            candidate = (history.read_ohlc(path), meta)
+        text = render(primary, (history.read_closes(close), close_meta), (history.read_ohlc(reference), reference_meta), second=candidate,
                       superseded={"Primary OHLC": ohlc_older, "Close cross-check": close_older,
                                   "Partial OHLC reference": reference_older})
     except (OSError, ValueError, KeyError) as exc:

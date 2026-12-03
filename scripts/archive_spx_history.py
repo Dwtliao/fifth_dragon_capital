@@ -7,6 +7,8 @@ import io
 import json
 import logging
 import os
+import re
+import secrets
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -124,10 +126,20 @@ def archive_provider(directory, stem, meta, fetch, start, through, retrieved, re
     return path, sidecar
 
 
+def retrieval_tag(value):
+    if not re.fullmatch(r"[A-Za-z0-9]{1,32}", value):
+        raise argparse.ArgumentTypeError("a retrieval tag is 1 to 32 letters or digits")
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", type=iso_date, default=iso_date("2019-01-01"))
     parser.add_argument("--archive-dir", type=Path, default=DEFAULT_ARCHIVE)
+    parser.add_argument("--new-retrieval", nargs="?", const="auto", type=retrieval_tag, metavar="TAG",
+                        help="Fetch again into new extracts instead of reusing the archive for this window, for example after a "
+                             "provider backfills an incomplete snapshot. The tag names the extracts and defaults to the retrieval time plus a random suffix. "
+                             "Re-run with the same tag to continue after a partial failure. Earlier extracts are never modified.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
@@ -137,7 +149,15 @@ def main():
         args.archive_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         requested = {"start": args.start.isoformat(), "through": through.isoformat()}
         retrieved = now.astimezone(MARKET_TZ).isoformat(timespec="seconds")
-        for stem, meta, fetch in ((f"{through}-yahoo-spx-ohlc", YAHOO, fetch_yahoo), (f"{through}-fred-sp500-close", FRED, fetch_fred)):
+        tag = args.new_retrieval
+        if tag == "auto":
+            tag = now.strftime("r%Y%m%dT%H%M%SZ") + secrets.token_hex(3)  # unique even within one second
+        if tag:
+            logging.info("New retrieval tag %s. After a failure, re-run with --new-retrieval %s to continue this retrieval", tag, tag)
+        label = f"{through}-{tag}" if tag else str(through)
+        providers = ((f"{label}-yahoo-spx-ohlc", YAHOO, fetch_yahoo), (f"{label}-fred-sp500-close", FRED, fetch_fred))
+        for stem, meta, fetch in providers:
+            meta = {**meta, "retrieval_tag": tag} if tag else meta
             archive_provider(args.archive_dir, stem, meta, fetch, args.start, through, retrieved, requested)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
         logging.error("Archiving failed: %s", exc)

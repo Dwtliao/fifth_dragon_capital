@@ -14,13 +14,6 @@ from cycle_research.registry import ROOT
 REPORT = ROOT / "reports" / "spx_history_verification.md"
 
 
-def newest(directory, pattern):
-    matches = sorted(directory.glob(pattern))
-    if not matches:
-        raise ValueError(f"No archived extract matches {pattern} in {directory}")
-    return matches[-1]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive-dir", type=Path, default=history.DEFAULT_ARCHIVE)
@@ -28,16 +21,17 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
-        ohlc = newest(args.archive_dir, "*-yahoo-spx-ohlc.csv")
-        close = newest(args.archive_dir, "*-fred-sp500-close.csv")
-        reference = newest(args.archive_dir, "*-chartexchange-spx-ohlc.csv")
-        primary = (history.read_ohlc(ohlc), history.read_sidecar(ohlc))
+        ohlc, ohlc_meta, ohlc_older = history.select_extracts(args.archive_dir, "*-yahoo-spx-ohlc.csv")
+        close, close_meta, close_older = history.select_extracts(args.archive_dir, "*-fred-sp500-close.csv")
+        reference, reference_meta, reference_older = history.select_extracts(args.archive_dir, "*-chartexchange-spx-ohlc.csv")
+        primary = (history.read_ohlc(ohlc), ohlc_meta)
         _, _, missing, extra, _ = history.extract_coverage(*primary)
         if missing or extra:
             raise ValueError(f"{ohlc.name} does not cover its requested window cleanly: "
                              f"{len(missing)} requested sessions missing, {len(extra)} unexpected dates")
-        text = render(primary, (history.read_closes(close), history.read_sidecar(close)),
-                      (history.read_ohlc(reference), history.read_sidecar(reference)))
+        text = render(primary, (history.read_closes(close), close_meta), (history.read_ohlc(reference), reference_meta),
+                      superseded={"Primary OHLC": ohlc_older, "Close cross-check": close_older,
+                                  "Partial OHLC reference": reference_older})
     except (OSError, ValueError, KeyError) as exc:
         logging.error("Verification failed: %s", exc)
         return 1

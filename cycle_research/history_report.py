@@ -21,7 +21,7 @@ def difference_rows(differences):
     return [(day, field, f"{size:.2f}") for day, field, size in differences]
 
 
-def render(primary, closes, reference):
+def render(primary, closes, reference, superseded=None):
     """`primary` and `reference` are (OHLC bars, sidecar) pairs; `closes` is a (closes, sidecar) pair."""
     bars, bars_meta = primary
     close_map, close_meta = closes
@@ -74,8 +74,16 @@ def render(primary, closes, reference):
     lines += ["", "## SH-001 window pre-check", "",
               f"{len(window)} sessions from {WINDOW_START} through {max(window) if window else WINDOW_START} are held by both extracts. Fields differing by at least 0.01: "
               f"**{len(window_differences)}**. This is a partial look only. The required window runs through December 7, 2026, and the designated second source "
-              "(YCharts) has not been used yet.",
-              "", "## Limits", "",
+              "(YCharts) has not been used yet."]
+    older = [(role, meta) for role, metas in (superseded or {}).items() for meta in metas]
+    if older:
+        lines += ["", "## Superseded extracts", "",
+                  "Earlier retrievals stay in the archive unchanged. The extracts above are the newest by covered-through date and retrieval time.", ""]
+        lines += table(["Role", "Retrieval tag", "Retrieved", "Requested", "Rows", "SHA-256"],
+                       [(role, meta.get("retrieval_tag", "none"), meta["retrieved_at"],
+                         " to ".join(map(str, history.requested_coverage(meta))), meta.get("coverage", {}).get("rows", "—"),
+                         f"`{meta['csv_sha256']}`") for role, meta in older])
+    lines += ["", "## Limits", "",
               "- The primary and reference extracts come from unofficial web sources whose history can be revised. The close series is close-only.",
               "- Agreement between sources shows consistency, not correctness. Any disagreement on a required session needs a third source.",
               "- Confirmation dates in the walk-forward replay stay rule-assumed until turns are checked against these bars."]

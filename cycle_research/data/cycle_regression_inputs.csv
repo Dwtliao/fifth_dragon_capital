@@ -1,0 +1,36 @@
+fit_id,source_id,model_version,source_row,row_type,turning_point_printed,turning_point_date,turning_point_label,increment_printed,increment_class,x_printed,y_printed,reported_fitted,reported_residual,reported_interval,reported_cumulative,projected_date_printed,notes
+SH-FIT-001,SH-SRC-001,2026-11-18,1,fitted,07-Apr-25,2025-04-07,Low,,start,0,8335,8333.20,-1.8000,,0.00,,
+SH-FIT-001,SH-SRC-001,2026-11-18,2,fitted,01-Aug-25,2025-08-01,Low,1,unit,1,8415,8415.30,0.3000,80,82.10,,
+SH-FIT-001,SH-SRC-001,2026-11-18,3,fitted,21-Nov-25,2025-11-21,Low,1,unit,2,8494,8497.40,3.4000,79,164.20,,
+SH-FIT-001,SH-SRC-001,2026-11-18,4,fitted,30-Mar-26,2026-03-30,Low,1,unit,3,8580,8579.50,-0.5000,86,246.30,,
+SH-FIT-001,SH-SRC-001,2026-11-18,5,fitted,29-Jul-26,2026-07-29,Low,1,unit,4,8663,8661.60,-1.4000,83,328.40,,
+SH-FIT-001,SH-SRC-001,2026-11-18,6,projection,,,Low?,1,unit,5,,8743.70,,,410.50,20-Nov-26,Projection row. Label printed as Low? with a boxed date.
+SH-FIT-002,SH-SRC-005,2026-12-02,1,fitted,07-Apr-25,2025-04-07,Low,0,start,0,8335,8332.97,-2.0274,,0.00,,
+SH-FIT-002,SH-SRC-005,2026-12-02,2,fitted,23-Jun-25,2025-06-23,Low,0.618034,long,0.618034,8387,8383.77,-3.2340,52,50.79,,
+SH-FIT-002,SH-SRC-005,2026-12-02,3,fitted,01-Aug-25,2025-08-01,Low,0.381966,short,1,8415,8415.16,0.1580,28,82.19,,
+SH-FIT-002,SH-SRC-005,2026-12-02,4,fitted,10-Oct-25,2025-10-10,Low,0.618034,long,1.618034,8464,8465.95,1.9514,49,132.98,,
+SH-FIT-002,SH-SRC-005,2026-12-02,5,fitted,21-Nov-25,2025-11-21,Low,0.381966,short,2,8494,8497.34,3.3434,30,164.37,,
+SH-FIT-002,SH-SRC-005,2026-12-02,6,fitted,05-Feb-26,2026-02-05,Low,0.618034,long,2.618034,8544,8548.14,4.1368,50,215.16,,
+SH-FIT-002,SH-SRC-005,2026-12-02,7,fitted,30-Mar-26,2026-03-30,Low,0.381966,short,3,8580,8579.53,-0.4711,36,246.56,,
+SH-FIT-002,SH-SRC-005,2026-12-02,8,fitted,09-Jun-26,2026-06-09,Low,0.618034,long,3.618034,8629,8630.32,1.3223,49,297.35,,
+SH-FIT-002,SH-SRC-005,2026-12-02,9,fitted,29-Jul-26,2026-07-29,Low,0.381966,short,4,8663,8661.71,-1.2857,34,328.74,,
+SH-FIT-002,SH-SRC-005,2026-12-02,10,fitted,16-Sep-26,2026-09-16,Low,0.381966,short,4.381966,8697,8693.11,-3.8936,34,360.13,,Short increment repeats.
+SH-FIT-002,SH-SRC-005,2026-12-02,11,projection,,,,0.618034,long,5,,8743.90,,,410.93,20-Nov-26,Projection row. No H/L label printed.
+SH-FIT-002,SH-SRC-005,2026-12-02,12,projection,,,,0.618034,long,5.618034,,8794.69,,,461.72,05-Feb-27,Registered as SH-008. No H/L label printed. Long increment repeats.
+SH-FIT-002,SH-SRC-005,2026-12-02,13,projection,,,,0.381966,short,6,,8826.09,,,493.11,23-Mar-27,Registered as SH-009. No H/L label printed.
+SH-FIT-003,SH-SRC-004,2026-12-02,1,fitted,23-Mar-20,2020-03-23,Low,0,start,0,3668,3664.675,-3.3246,,0.00,,
+SH-FIT-003,SH-SRC-004,2026-12-02,2,fitted,30-Oct-20,2020-10-30,Low,0.618034,long,0.618034,3699,3697.403,-1.5971,31,32.73,,
+SH-FIT-003,SH-SRC-004,2026-12-02,3,fitted,04-Mar-21,2021-03-04,Low,0.381966,short,1,3717,3717.630,0.6297,18,52.95,,
+SH-FIT-003,SH-SRC-004,2026-12-02,4,fitted,04-Oct-21,2021-10-04,Low,0.618034,long,1.618034,3748,3750.357,2.3573,31,85.68,,
+SH-FIT-003,SH-SRC-004,2026-12-02,5,fitted,24-Feb-22,2022-02-24,Low,0.381966,short,2,3768,3770.584,2.5840,20,105.91,,
+SH-FIT-003,SH-SRC-004,2026-12-02,6,fitted,13-Oct-22,2022-10-13,Low,0.618034,long,2.61803,3801,3803.312,2.3116,33,138.64,,X printed to five decimals.
+SH-FIT-003,SH-SRC-004,2026-12-02,7,fitted,13-Mar-23,2023-03-13,Low,0.381966,short,3.00000,3823,3823.538,0.5383,22,158.86,,X printed to five decimals.
+SH-FIT-003,SH-SRC-004,2026-12-02,8,fitted,27-Oct-23,2023-10-27,Low,0.618034,long,3.618034,3855,3856.266,1.2659,32,191.59,,
+SH-FIT-003,SH-SRC-004,2026-12-02,9,fitted,14-Apr-24,2024-04-14,Low,0.381966,short,4.00000,3880,3876.493,-3.5073,25,211.82,,Sunday as printed. Meaning unresolved. X printed to five decimals.
+SH-FIT-003,SH-SRC-004,2026-12-02,10,fitted,05-Aug-24,2024-08-05,Low,0.381966,short,4.38197,3896,3896.719,0.7194,16,232.04,,Short increment repeats. X printed to five decimals.
+SH-FIT-003,SH-SRC-004,2026-12-02,11,fitted,07-Apr-25,2025-04-07,Low,0.618034,long,5.00000,3931,3929.447,-1.5530,35,264.77,,X printed to five decimals.
+SH-FIT-003,SH-SRC-004,2026-12-02,12,fitted,21-Nov-25,2025-11-21,Low,0.618034,long,5.61803,3963,3962.175,-0.8255,32,297.50,,Long increment repeats. X printed to five decimals.
+SH-FIT-003,SH-SRC-004,2026-12-02,13,fitted,30-Mar-26,2026-03-30,Low,0.381966,short,6.00000,3982,3982.401,0.4013,19,317.73,,X printed to five decimals.
+SH-FIT-003,SH-SRC-004,2026-12-02,14,projection,,,Low,0.618034,long,6.61803,,4015.129,,,350.45,20-Nov-26,Projection row. X printed to five decimals.
+SH-FIT-003,SH-SRC-004,2026-12-02,15,projection,,,,0.381966,short,7.00000,,4035.356,,,370.68,09-Apr-27,Projection row. X printed to five decimals.
+SH-FIT-003,SH-SRC-004,2026-12-02,16,projection,,,,0.618034,long,7.61803,,4068.083,,,403.41,26-Nov-27,Projection row. X printed to five decimals.

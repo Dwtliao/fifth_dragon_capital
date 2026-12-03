@@ -1,0 +1,24 @@
+fit_id,source_id,statistic,printed_value,notes
+SH-FIT-001,SH-SRC-001,constant,8333.20,Printed as 8333.20 (Y-Intercept b). Y values are source session indexes.
+SH-FIT-001,SH-SRC-001,standard_error_of_y_estimate,2.3875,Residual standard error in trading days.
+SH-FIT-001,SH-SRC-001,r_squared,0.999746,
+SH-FIT-001,SH-SRC-001,observations,5,
+SH-FIT-001,SH-SRC-001,degrees_of_freedom,3,
+SH-FIT-001,SH-SRC-001,x_coefficient,82.10,Time series function m in trading days. The sheet prints no coefficient standard error.
+SH-FIT-002,SH-SRC-005,constant,8332.97,
+SH-FIT-002,SH-SRC-005,standard_error_of_y_estimate,2.861,
+SH-FIT-002,SH-SRC-005,r_squared,0.9995135,
+SH-FIT-002,SH-SRC-005,observations,10,
+SH-FIT-002,SH-SRC-005,degrees_of_freedom,8,
+SH-FIT-002,SH-SRC-005,x_coefficient,82.19,
+SH-FIT-002,SH-SRC-005,long_increment_duration,50.8,Printed as 0.618 = 50.8 TDs.
+SH-FIT-003,SH-SRC-004,constant,3664.68,
+SH-FIT-003,SH-SRC-004,standard_error_of_y_estimate,2.122,
+SH-FIT-003,SH-SRC-004,r_squared,0.99961,
+SH-FIT-003,SH-SRC-004,observations,13,
+SH-FIT-003,SH-SRC-004,degrees_of_freedom,11,
+SH-FIT-003,SH-SRC-004,x_coefficient,52.9543,Computed cycle length m in weeks.
+SH-FIT-003,SH-SRC-004,standard_error_of_coefficient,0.317,
+SH-FIT-003,SH-SRC-004,deviation_to_cycle_length,4.01,Printed as Standard Deviation / Cycle Length = 4.01%.
+SH-FIT-003,SH-SRC-004,long_increment_duration,32.7,Printed as 0.618 = 32.7 Weeks.
+SH-FIT-003,SH-SRC-004,short_increment_duration,20.2,Printed as 0.382 = 20.2 Weeks.

@@ -3,8 +3,10 @@
 import argparse
 import csv
 import hashlib
+import io
 import json
 import logging
+import os
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -13,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cycle_research import sessions
-from cycle_research.history import DEFAULT_ARCHIVE
+from cycle_research.history import DEFAULT_ARCHIVE, require_private
 from cycle_research.registry import MARKET_TZ, iso_date, require
 
 YAHOO = {"provider": "Yahoo Finance ^GSPC (yfinance), daily unadjusted OHLC",
@@ -46,20 +48,57 @@ def fetch_fred(start, through):
     return ["date", "close"], rows
 
 
-def write_extract(directory, stem, header, rows, meta, retrieved_at):
+def write_private(path, text):
+    """Create a file that is owner-only from its first byte."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def quarantine_incomplete(path, sidecar_path):
+    """Move aside a half-published pair so a retry can proceed. Nothing is deleted."""
+    if path.exists() != sidecar_path.exists():
+        for orphan in (path, sidecar_path):
+            if orphan.exists():
+                target = orphan.with_name(orphan.name + ".incomplete")
+                for counter in range(2, 100):
+                    if not target.exists():
+                        break
+                    target = orphan.with_name(f"{orphan.name}.incomplete{counter}")
+                orphan.rename(target)
+                logging.warning("Moved incomplete archive file aside: %s", target.name)
+
+
+def write_extract(directory, stem, header, rows, meta, retrieved_at, requested):
+    """Publish a CSV and its sidecar atomically and exclusively. The sidecar's arrival marks a complete extract."""
+    directory = Path(directory)
+    require_private(directory)
     path = directory / f"{stem}.csv"
-    require(not path.exists(), f"{path} exists; archived extracts are immutable")
-    with path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.writer(file, lineterminator="\n")
-        writer.writerow(header)
-        writer.writerows(rows)
+    sidecar_path = path.with_suffix(".json")
+    temporaries = [directory / f".tmp-{path.name}.partial", directory / f".tmp-{sidecar_path.name}.partial"]
+    for stale in temporaries:
+        stale.unlink(missing_ok=True)
+    quarantine_incomplete(path, sidecar_path)
+    require(not path.exists() and not sidecar_path.exists(), f"{path} exists; archived extracts are immutable")
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(header)
+    writer.writerows(rows)
+    text = buffer.getvalue()
     days = [row[header.index("date")] for row in rows]
-    sidecar = {"filename": path.name, **meta, "retrieved_at": retrieved_at,
+    sidecar = {"filename": path.name, **meta, "retrieved_at": retrieved_at, "requested": requested,
                "coverage": {"first": days[0], "last": days[-1], "rows": len(rows)},
-               "csv_sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "license": LICENSE}
-    path.with_suffix(".json").write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
-    for written in (path, path.with_suffix(".json")):
-        written.chmod(0o600)  # match the private archive's owner-only permissions
+               "csv_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "license": LICENSE}
+    try:
+        write_private(temporaries[0], text)
+        write_private(temporaries[1], json.dumps(sidecar, indent=2) + "\n")
+        os.link(temporaries[0], path)  # atomic, and fails if the name already exists
+        os.link(temporaries[1], sidecar_path)
+    finally:
+        for temporary in temporaries:
+            temporary.unlink(missing_ok=True)
     return path, sidecar
 
 
@@ -72,12 +111,14 @@ def main():
     try:
         now = datetime.now(timezone.utc)
         through = sessions.completed_through(now.astimezone(MARKET_TZ).date(), now)
-        args.archive_dir.mkdir(parents=True, exist_ok=True)
+        require_private(args.archive_dir)
+        args.archive_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        requested = {"start": args.start.isoformat(), "through": through.isoformat()}
         retrieved = now.astimezone(MARKET_TZ).isoformat(timespec="seconds")
         for stem, meta, fetch in ((f"{through}-yahoo-spx-ohlc", YAHOO, fetch_yahoo), (f"{through}-fred-sp500-close", FRED, fetch_fred)):
             header, rows = fetch(args.start, through)
             require(rows, f"{stem}: provider returned no completed sessions")
-            path, sidecar = write_extract(args.archive_dir, stem, header, rows, meta, retrieved)
+            path, sidecar = write_extract(args.archive_dir, stem, header, rows, meta, retrieved, requested)
             logging.info("%s: %d rows %s to %s, sha256 %s", path.name, len(rows), sidecar["coverage"]["first"],
                          sidecar["coverage"]["last"], sidecar["csv_sha256"][:12])
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:

@@ -1,9 +1,13 @@
+import hashlib
 import importlib.util
 import json
+import os
 import re
 import stat
+import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -12,6 +16,7 @@ from cycle_research import history, history_report
 from cycle_research.registry import ROOT
 
 D = Decimal
+REQUEST = {"start": "2024-01-02", "through": "2024-01-02"}
 
 
 def load_script(name):
@@ -70,13 +75,13 @@ class TestHistory(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
             path, meta = archive.write_extract(directory, "x", ["date", "close"], [["2024-01-02", "10.00"]],
-                                               {"provider": "P", "source_url": "u"}, "2024-01-03T00:00:00-05:00")
+                                               {"provider": "P", "source_url": "u"}, "2024-01-03T00:00:00-05:00", REQUEST)
             self.assertEqual(history.read_sidecar(path)["coverage"], {"first": "2024-01-02", "last": "2024-01-02", "rows": 1})
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(stat.S_IMODE(path.with_suffix(".json").stat().st_mode), 0o600)
             self.assertIn("Private archive only", meta["license"])
             with self.assertRaisesRegex(ValueError, "immutable"):
-                archive.write_extract(directory, "x", ["date", "close"], [["2024-01-02", "11.00"]], {}, "t")
+                archive.write_extract(directory, "x", ["date", "close"], [["2024-01-02", "11.00"]], {}, "t", REQUEST)
             path.write_text("date,close\n2024-01-02,99.00\n")
             with self.assertRaisesRegex(ValueError, "does not match"):
                 history.read_sidecar(path)
@@ -91,7 +96,8 @@ class TestHistory(unittest.TestCase):
         reference[days[1]] = (D("7124.46"), D("7224.40"), D("7124.46"), D("7224.46"))  # high differs by 0.06
         closes = {day: values[3] for day, values in prices.items()}
         closes[days[2]] += D("1.50")
-        meta = lambda name: {"provider": name, "retrieved_at": "2026-12-02T20:00:00-05:00", "csv_sha256": "a" * 64}
+        meta = lambda name: {"provider": name, "retrieved_at": "2026-12-02T20:00:00-05:00", "csv_sha256": "a" * 64,
+                             "requested": {"start": "2026-11-12", "through": "2026-11-16"}}
         text = history_report.render((prices, meta("Primary")), (closes, meta("Closes")), (reference, meta("Reference")))
         self.assertIn("Closes differing by at least 0.01: **1**", text)
         self.assertIn("| 2026-11-16 | close | 1.50 |", text)
@@ -104,3 +110,122 @@ class TestHistory(unittest.TestCase):
         offenders = [p for pattern in ("*ohlc*", "*sp500*", "*yahoo*", "*fred*") for p in ROOT.rglob(pattern)
                      if p.suffix in {".csv", ".json"}]
         self.assertEqual(offenders, [])
+
+    def test_archive_destination_inside_the_checkout_is_rejected(self):
+        archive = load_script("archive_spx_history")
+        inside = ROOT.parent / "archive_probe_not_created"
+        with self.assertRaisesRegex(ValueError, "inside the checkout"):
+            archive.write_extract(inside, "x", ["date", "close"], [["2024-01-02", "10.00"]], {}, "t", REQUEST)
+        self.assertFalse(inside.exists())
+        with tempfile.TemporaryDirectory() as directory:
+            link = Path(directory) / "link"
+            link.symlink_to(ROOT)  # a symlink into the checkout resolves to the checkout
+            with self.assertRaisesRegex(ValueError, "inside the checkout"):
+                archive.write_extract(link / "sub", "x", ["date", "close"], [["2024-01-02", "10.00"]], {}, "t", REQUEST)
+            self.assertEqual(list(ROOT.glob("sub")), [])
+        with self.assertRaisesRegex(ValueError, "inside the checkout"):
+            history.require_private(ROOT.parent)
+
+    def test_archive_files_are_owner_only_from_creation_even_with_an_open_umask(self):
+        archive = load_script("archive_spx_history")
+        previous = os.umask(0)
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                path, _ = archive.write_extract(Path(directory), "x", ["date", "close"], [["2024-01-02", "10.00"]], {}, "t", REQUEST)
+                for written in (path, path.with_suffix(".json")):
+                    self.assertEqual(stat.S_IMODE(written.stat().st_mode), 0o600)
+                self.assertEqual([p.name for p in Path(directory).iterdir() if p.name.startswith(".tmp-")], [])
+        finally:
+            os.umask(previous)
+
+    def test_interrupted_publish_stays_private_and_a_retry_recovers(self):
+        archive = load_script("archive_spx_history")
+        args = (["date", "close"], [["2024-01-02", "10.00"]], {"provider": "P"}, "t", REQUEST)
+        previous = os.umask(0)
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                directory = Path(directory)
+                real_link, calls = os.link, []
+
+                def failing_second_link(source, target):
+                    calls.append(target)
+                    if len(calls) == 2:
+                        raise OSError("simulated sidecar failure")
+                    return real_link(source, target)
+
+                with mock.patch.object(archive.os, "link", failing_second_link), self.assertRaises(OSError):
+                    archive.write_extract(directory, "x", *args)
+                orphan = directory / "x.csv"
+                self.assertTrue(orphan.exists() and not (directory / "x.json").exists())
+                self.assertEqual(stat.S_IMODE(orphan.stat().st_mode), 0o600)
+                self.assertEqual([p.name for p in directory.iterdir() if p.name.startswith(".tmp-")], [])
+                path, _ = archive.write_extract(directory, "x", *args)  # the retry proceeds
+                self.assertEqual(history.read_sidecar(path)["coverage"]["rows"], 1)
+                self.assertEqual((directory / "x.csv.incomplete").read_bytes(), b"date,close\n2024-01-02,10.00\n")
+                self.assertEqual(stat.S_IMODE((directory / "x.csv.incomplete").stat().st_mode), 0o600)
+                self.assertEqual(list(directory.glob("*x.csv")), [path])  # the orphan is not matched as an extract
+        finally:
+            os.umask(previous)
+
+    def test_failure_before_publishing_leaves_nothing_and_retries_cleanly(self):
+        archive = load_script("archive_spx_history")
+        args = (["date", "close"], [["2024-01-02", "10.00"]], {}, "t", REQUEST)
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            real, calls = archive.write_private, []
+
+            def failing_sidecar(path, text):
+                calls.append(path)
+                if len(calls) == 2:
+                    raise OSError("disk full")
+                return real(path, text)
+
+            with mock.patch.object(archive, "write_private", failing_sidecar), self.assertRaises(OSError):
+                archive.write_extract(directory, "x", *args)
+            self.assertEqual(list(directory.iterdir()), [])
+            archive.write_extract(directory, "x", *args)
+            self.assertEqual(sorted(p.name for p in directory.iterdir()), ["x.csv", "x.json"])
+
+    def test_a_bar_on_a_known_closure_is_flagged(self):
+        days = [date(2025, 1, 8), date(2025, 1, 9), date(2025, 1, 10)]
+        self.assertEqual(history.calendar_gaps(days, date(2025, 1, 8), date(2025, 1, 10)), ([], [date(2025, 1, 9)], []))
+
+    def test_coverage_is_checked_against_the_requested_window(self):
+        meta = {"filename": "x.csv", "requested": {"start": "2024-07-02", "through": "2024-07-05"}}
+        complete = [date(2024, 7, 2), date(2024, 7, 3), date(2024, 7, 5)]
+        self.assertEqual(history.extract_coverage(complete, meta)[2:], ([], [], []))
+        omitted_last = history.extract_coverage(complete[:-1], meta)
+        self.assertEqual(omitted_last[2], [date(2024, 7, 5)])  # a provider that drops the latest requested session
+        omitted_first = history.extract_coverage(complete[1:], meta)
+        self.assertEqual(omitted_first[2], [date(2024, 7, 2)])
+        self.assertEqual(history.extract_coverage(complete + [date(2024, 7, 8)], meta)[3], [date(2024, 7, 8)])  # outside the window
+        legacy = {"filename": "y.csv", "coverage": {"start": "2024-07-02", "end": "2024-07-05"}}
+        self.assertEqual(history.requested_coverage(legacy), (date(2024, 7, 2), date(2024, 7, 5)))
+        with self.assertRaisesRegex(ValueError, "no requested coverage"):
+            history.requested_coverage({"filename": "z.csv", "coverage": {"first": "2024-07-02", "last": "2024-07-05", "rows": 3}})
+
+    def test_report_shows_a_source_that_omits_the_latest_requested_session(self):
+        days = [date(2026, 11, 12), date(2026, 11, 13), date(2026, 11, 16)]
+        prices = {day: bar(7123.45 + i, 7223.45 + i) for i, day in enumerate(days)}
+        meta = {"provider": "P", "retrieved_at": "t", "csv_sha256": "a" * 64, "requested": {"start": "2026-11-12", "through": "2026-11-16"}}
+        short = {day: values[3] for day, values in list(prices.items())[:-1]}
+        text = history_report.render((prices, meta), (short, meta), (prices, meta))
+        self.assertIn("| Close cross-check | 2026-11-12 to 2026-11-16 | 2026-11-16 | none |", text)
+        self.assertIn("| Primary OHLC | 2026-11-12 to 2026-11-16 | none | none |", text)
+
+    def test_check_script_refuses_a_primary_extract_that_does_not_cover_its_request(self):
+        archive, check = load_script("archive_spx_history"), load_script("check_spx_history")
+        rows = [["SPX", "2024-07-02", "10", "12", "9", "11"], ["SPX", "2024-07-03", "10", "12", "9", "11"]]  # 2024-07-05 omitted
+        request = {"start": "2024-07-02", "through": "2024-07-05"}
+        before = hashlib.sha256(check.REPORT.read_bytes()).hexdigest() if check.REPORT.exists() else None
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            archive.write_extract(directory, "2024-07-05-yahoo-spx-ohlc", "instrument date open high low close".split(), rows,
+                                  {"provider": "P"}, "t", request)
+            archive.write_extract(directory, "2024-07-05-fred-sp500-close", ["date", "close"], [["2024-07-02", "11"]], {}, "t", request)
+            archive.write_extract(directory, "2024-07-05-chartexchange-spx-ohlc", "instrument date open high low close".split(), rows,
+                                  {}, "t", request)
+            with mock.patch.object(sys, "argv", ["check", "--archive-dir", str(directory)]), self.assertLogs(level="ERROR") as logs:
+                self.assertEqual(check.main(), 1)
+        self.assertIn("does not cover its requested window cleanly", logs.output[0])
+        self.assertEqual(hashlib.sha256(check.REPORT.read_bytes()).hexdigest() if check.REPORT.exists() else None, before)

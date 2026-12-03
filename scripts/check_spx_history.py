@@ -31,8 +31,12 @@ def main():
         ohlc = newest(args.archive_dir, "*-yahoo-spx-ohlc.csv")
         close = newest(args.archive_dir, "*-fred-sp500-close.csv")
         reference = newest(args.archive_dir, "*-chartexchange-spx-ohlc.csv")
-        text = render((history.read_ohlc(ohlc), history.read_sidecar(ohlc)),
-                      (history.read_closes(close), history.read_sidecar(close)),
+        primary = (history.read_ohlc(ohlc), history.read_sidecar(ohlc))
+        _, _, missing, extra, _ = history.extract_coverage(*primary)
+        if missing or extra:
+            raise ValueError(f"{ohlc.name} does not cover its requested window cleanly: "
+                             f"{len(missing)} requested sessions missing, {len(extra)} unexpected dates")
+        text = render(primary, (history.read_closes(close), history.read_sidecar(close)),
                       (history.read_ohlc(reference), history.read_sidecar(reference)))
     except (OSError, ValueError, KeyError) as exc:
         logging.error("Verification failed: %s", exc)

@@ -3,7 +3,8 @@
 import csv
 import hashlib
 import json
-from datetime import date, timedelta
+from datetime import timedelta
+from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
 from morning_brief.event_dates import is_business_day
@@ -83,18 +84,42 @@ def compare_closes(bars, closes):
     return differences, sorted(bars.keys() - closes.keys()), sorted(closes.keys() - bars.keys())
 
 
-def calendar_gaps(days, first, last):
-    """Compare observed sessions with the repository's holiday rules over [first, last].
+def require_private(directory):
+    """Refuse an archive location inside the repository checkout. Symlinks are resolved first."""
+    resolved, repo = Path(directory).resolve(), REPO.resolve()
+    require(resolved != repo and repo not in resolved.parents,
+            f"{resolved} is inside the checkout; the archive must stay outside the repository")
 
-    Returns rule sessions absent from the data (excluding known extra closures), data dates the rules call
-    non-sessions, and the known extra closures that the data confirms.
+
+def requested_coverage(meta):
+    """The sessions window a retrieval asked for. Older sidecars declared their coverage as start and end instead."""
+    window = meta.get("requested") or meta.get("coverage") or {}
+    start, end = window.get("start"), window.get("through", window.get("end"))
+    require(start and end, f"{meta.get('filename')}: sidecar records no requested coverage")
+    return iso_date(start), iso_date(end)
+
+
+def calendar_gaps(days, first, last):
+    """Compare observed sessions with the holiday rules over the requested window [first, last].
+
+    Extraordinary closures are not sessions, so a bar on one is reported as unexpected. Returns rule sessions
+    absent from the data, observed dates that are not rule sessions (a bar on a closure, or outside the window),
+    and the known extra closures in the window that the data correctly omits.
     """
     observed = set(days)
-    rule = {first + timedelta(days=i) for i in range((last - first).days + 1) if is_business_day(first + timedelta(days=i))}
-    missing = sorted(rule - observed - EXTRA_CLOSURES)
+    rule = {first + timedelta(days=i) for i in range((last - first).days + 1)
+            if is_business_day(first + timedelta(days=i))} - EXTRA_CLOSURES
+    missing = sorted(rule - observed)
     extra = sorted(observed - rule)
     confirmed = sorted(day for day in EXTRA_CLOSURES if first <= day <= last and day not in observed)
     return missing, extra, confirmed
+
+
+def extract_coverage(days, meta):
+    """Validate an extract's sessions against the window its sidecar says was requested."""
+    start, through = requested_coverage(meta)
+    missing, extra, confirmed = calendar_gaps(days, start, through)
+    return start, through, missing, extra, confirmed
 
 
 def read_sidecar(csv_path):

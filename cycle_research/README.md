@@ -86,4 +86,4 @@ python scripts/archive_spx_history.py   # fetch Yahoo OHLC and FRED closes into 
 python scripts/check_spx_history.py     # verify the archive and rewrite the aggregate-only report (--check compares)
 ```
 
-The archive lives outside the repository (`.private/fifth_dragon_capital/cycle_research/market_data/` beside it). The scripts need no provider credentials. FRED is fetched through `curl` because the bundled Python lacks CA roots here. The verification report can only be regenerated where the archive exists, so tests use synthetic extracts.
+The archive lives outside the repository (`.private/fifth_dragon_capital/cycle_research/market_data/` beside it), and the script rejects any destination inside the checkout. Files are created owner-only and published atomically. If a write is interrupted, the next run moves the half-published file aside as `*.incomplete` and proceeds. The scripts need no provider credentials. FRED is fetched through `curl` because the bundled Python lacks CA roots here. The verification report can only be regenerated where the archive exists, so tests use synthetic extracts.

@@ -36,6 +36,7 @@ Needed to verify the walk-forward confirmation dates and to build the independen
 - [x] Archive daily SPX OHLC (Yahoo, 1,991 sessions, 2019-01-02 to 2026-12-02) and an independent close series (FRED, 1,990 sessions) with hash sidecars. Bars pass OHLC bounds checks.
 - [x] Compare the observed session set with the repository holiday rules over 2019 to 2026. Zero unexplained differences, and the 2025-01-09 closure is confirmed by the data.
 - [x] Cross-check closes. Yahoo and FRED disagree by at least 0.01 on 8 sessions (2019 to 2021, largest 5.29). The ChartExchange sample disagrees with Yahoo on 2 fields, including one 22-point close on 2026-10-27. Neither falls in the SH-001 window, where Yahoo and ChartExchange match to the cent on all 13 shared sessions.
+- [x] Validate each extract against the window its sidecar recorded as requested. This caught FRED omitting the latest requested session (2026-12-02), which a first-to-last-bar check missed. The check script now refuses a primary extract that is short or has a bar on a closure.
 - [ ] Source a second full OHLC series for 2019 onward. FRED is close-only, so highs and lows are single-sourced. This is required before any turn is detected from the history.
 - [ ] Settle the 8 close disagreements with a third source if closes matter to a result. Turn detection uses highs and lows, so only forward returns are affected.
 - [ ] Decide whether to extend the verified schedule backward. The data supports it, but it changes the calendar version that outcome rows record, so it is a deliberate, separate change.

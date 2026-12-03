@@ -1,21 +1,83 @@
 {
   "protocol": "bench-v1",
-  "status": "draft",
+  "status": "frozen",
+  "frozen_on": "2026-12-03",
   "cohort_protocol": "indep-v1",
   "cohort_config": "indep_v1_config.json",
   "reference_point": "last_accepted_anchor_position",
   "scoring": "indep-v1",
   "benchmarks": {
-    "fixed_31": {"role": "single_interval", "kind": "fixed_horizon", "sessions": 31},
-    "fixed_51": {"role": "single_interval", "kind": "fixed_horizon", "sessions": 51},
-    "nominal_alternate": {"role": "single_interval", "kind": "alternate_nominal", "short_sessions": 31, "long_sessions": 51},
-    "seeded_draws": {"role": "single_interval", "kind": "uniform_horizon", "min_sessions": 25, "max_sessions": 82,
-                     "replicates": 1000, "master_seed": 20261203, "seed_text": "{master_seed}:{replicate}"},
-    "fixed_80": {"role": "full_cycle_reference", "kind": "fixed_horizon", "sessions": 80},
-    "fixed_82": {"role": "full_cycle_reference", "kind": "fixed_horizon", "sessions": 82}
+    "fixed_31": {
+      "role": "single_interval",
+      "kind": "fixed_horizon",
+      "sessions": 31
+    },
+    "fixed_51": {
+      "role": "single_interval",
+      "kind": "fixed_horizon",
+      "sessions": 51
+    },
+    "nominal_alternate": {
+      "role": "single_interval",
+      "kind": "alternate_nominal",
+      "short_sessions": 31,
+      "long_sessions": 51
+    },
+    "seeded_draws": {
+      "role": "single_interval",
+      "kind": "uniform_horizon",
+      "min_sessions": 25,
+      "max_sessions": 62,
+      "replicates": 1000,
+      "master_seed": 20261203,
+      "seed_text": "{master_seed}:{replicate}",
+      "inclusive": true
+    },
+    "fixed_80": {
+      "role": "full_cycle_reference",
+      "kind": "fixed_horizon",
+      "sessions": 80
+    },
+    "fixed_82": {
+      "role": "full_cycle_reference",
+      "kind": "fixed_horizon",
+      "sessions": 82
+    }
   },
   "pairing": "issuances_finalized_for_both_model_and_benchmark",
-  "primary_comparison": {"statistic": "hit_rate_among_paired_finalized", "model": "indep-v1", "benchmark": "seeded_draws",
-                         "reported": ["model_rate", "replicate_median", "replicate_p05", "replicate_p25", "replicate_p75", "replicate_p95", "exceedance_share"]},
-  "deferred": ["weekly_baselines", "price_pullback_rule", "forward_returns", "walk_v1_cohort"]
+  "primary_comparison": {
+    "statistic": "paired_hit_rate_difference",
+    "definition": "model_hit_rate_minus_draw_hit_rate_per_replicate",
+    "pairs": "issuances_finalized_for_both_model_and_replicate",
+    "model": "indep-v1",
+    "benchmark": "seeded_draws",
+    "saved_per_replicate": [
+      "model_hits",
+      "draw_hits",
+      "shared_denominator"
+    ],
+    "reported": [
+      "difference_median",
+      "difference_p05",
+      "difference_p25",
+      "difference_p75",
+      "difference_p95",
+      "share_at_or_below_zero",
+      "replicates_without_pairs"
+    ],
+    "replicates_without_pairs": "counted_separately_and_omitted_from_rate_summaries"
+  },
+  "deferred": [
+    "weekly_baselines",
+    "price_pullback_rule",
+    "forward_returns",
+    "walk_v1_cohort"
+  ],
+  "descriptive_comparisons": [
+    "nominal_alternate_vs_model_regression_contribution",
+    "fixed_31",
+    "fixed_51",
+    "fixed_80",
+    "fixed_82"
+  ]
 }

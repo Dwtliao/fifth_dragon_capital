@@ -15,7 +15,7 @@ Last updated December 3, 2026. Keep this file current as work is reviewed and me
 | Historical SPX data sourcing | Started December 2, 2026: Yahoo OHLC and FRED closes archived privately for 2019 onward and cross-checked. A second full OHLC source and the calendar decision remain open | [Historical data sourcing](#historical-data-sourcing) |
 | Phase 3 benchmarks | Not started | [Task 4](#task-4--compare-against-benchmarks) |
 
-**Next.** Task 2 is merged. The analyst-turn replay for Task 3 is merged (PR #103, full suite 262 passed, 78 skipped). Run Task 1 as a separate data update when the completed December 7 bars become available. It also unblocks verified confirmation dates for Task 3. Start new work from updated `main` on a feature branch, following the repository's [development conventions](../CLAUDE.md).
+**Next.** Task 2 is merged. The analyst-turn replay for Task 3 is merged (PR #103, full suite 262 passed, 78 skipped). Run Task 1 as a separate data update when the completed December 7 bars become available. It validates the two-source workflow for SH-001 only. Verifying Task 3's training turns separately needs historical SPX bars and session calendars from 2019 onward. Start new work from updated `main` on a feature branch, following the repository's [development conventions](../CLAUDE.md).
 
 Keep forecasts, outcomes, provenance and research outputs distinct. Use the importer for forecast and provenance additions. Leave frozen terms intact and append a revision when a forecast changes. Keep the five source screenshots and raw provider extracts in the private archive. The public repository carries the filenames, hashes, acquisition dates and source notes. [Source manifest](sources/source_manifest.csv)
 

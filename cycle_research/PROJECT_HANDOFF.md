@@ -12,7 +12,7 @@ Last updated December 3, 2026. Keep this file current as work is reviewed and me
 | SH-001 market verification | Wait for the completed December 7, 2026 session | [Task 1](#task-1--complete-the-sh-001-market-check-after-december-7) |
 | Phase 3 regression reproduction | Merged: PR #102, `61ab2ed` | [Task 2](#task-2--reproduce-the-three-harley-regressions) |
 | Phase 3 walk-forward validation | `walk-v1` analyst-turn replay merged in PR #103, `6b04a29`. OHLC-verified confirmation dates and the independent cohort remain open | [Task 3](#task-3--build-expanding-window-validation) |
-| Historical SPX data sourcing | Yahoo OHLC archived for 2019 onward. Reuse it for research and refresh on demand | [Historical data sourcing](#historical-data-sourcing) |
+| Historical SPX data sourcing | Yahoo OHLC archived for 2019 onward. Reuse it for research and refresh on demand. Archive and verification tooling merged in PRs #105 and #106, and the TradingView normalizer in PR #107 | [Historical data sourcing](#historical-data-sourcing) |
 | Phase 3 benchmarks | Not started | [Task 4](#task-4--compare-against-benchmarks) |
 
 **Next.** Use the archived Yahoo SPX bars to verify Task 3’s confirmation dates and build the independent-turn cohort. Run Task 1 after the December 7 session when the primary result is ready to confirm. Then compare against the Task 4 benchmarks. Start new code work from updated `main` on a feature branch, following the [development conventions](../CLAUDE.md).
@@ -32,6 +32,8 @@ Reuse the private Yahoo SPX snapshot covering 1,991 sessions from 2019-01-02 thr
 A manually downloaded TradingView `SP:SPX` daily CSV with ISO dates is an alternate for manual review and can be used in scripts if permitted. The December 2 export is already archived privately and covers 2,495 sessions from 2016-12-29 through 2026-12-02. The existing Yahoo and TradingView comparison found identical turning-point candidates at all four tested neighborhoods. Further provider qualification is optional.
 
 For the historical cohort, document the session calendar used and label any rule-assumed dates. Keep that research calendar separate from the production evaluation calendar if earlier dates require different coverage.
+
+Tooling: `scripts/archive_spx_history.py` archives Yahoo OHLC and FRED closes, `scripts/normalize_tradingview_export.py` archives and normalizes a manual TradingView download, and `scripts/check_spx_history.py` writes the aggregate-only [verification report](reports/spx_history_verification.md). The [README](README.md) shows the commands and the [methodology](methodology.md) states the comparison rules. All files stay in the private archive, and the report lists dates and difference sizes, never prices.
 
 ## Task 2 — Reproduce the three Harley regressions
 
@@ -107,8 +109,12 @@ Run from the repository root with the project Python environment active.
 
 ```bash
 python scripts/update_cycle_forecasts.py --dry-run
-python -m pytest tests/test_cycle_forecasts.py tests/test_cycle_evaluation.py -q
+python -m pytest tests/test_cycle_forecasts.py tests/test_cycle_evaluation.py tests/test_cycle_regression.py \
+  tests/test_cycle_walk_forward.py tests/test_cycle_history.py tests/test_cycle_tradingview.py -q
 python -m pytest -q
+python scripts/reproduce_cycle_regressions.py --check
+python scripts/run_walk_forward.py --check
+python scripts/check_spx_history.py --check   # needs the private archive; the tests use synthetic data
 git diff --check
 ```
 

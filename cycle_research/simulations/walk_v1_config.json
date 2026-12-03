@@ -1,0 +1,11 @@
+{
+  "protocol": "walk-v1",
+  "cohort": "analyst_turns",
+  "min_training_turns": 5,
+  "confirmation_sessions": 5,
+  "next_increment_rule": "alternate",
+  "series": {
+    "SH-FIT-002": {"model_id": "spx_trading_day", "unit": "sessions"},
+    "SH-FIT-003": {"model_id": "spx_weekly_primary", "unit": "weeks"}
+  }
+}

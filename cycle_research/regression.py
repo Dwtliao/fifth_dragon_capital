@@ -270,6 +270,13 @@ def gap_conventions(result):
     return outcome
 
 
+def offset_date(kind, first, steps):
+    """Date `steps` after the first turning point: exchange sessions (daily) or the Friday of a Sunday-start week (weekly)."""
+    if kind == "daily":
+        return sessions.shift(sessions.on_or_after(first), steps)
+    return first - timedelta(days=(first.weekday() - SUNDAY) % 7) + timedelta(weeks=steps, days=FRIDAY_OFFSET)
+
+
 def project_dates(result):
     """Map each projected index to a date under nearest, floor and ceiling offsets from the first turning point."""
     first = iso_date(result.fitted_rows[0]["turning_point_date"])
@@ -281,11 +288,7 @@ def project_dates(result):
         printed = row["projected_date_printed"]
         dates = {}
         for name, convert in rounding.items():
-            steps = convert(offset)
-            if fit_kind(result.fit_id) == "daily":
-                dates[name] = sessions.shift(sessions.on_or_after(first), steps)
-            else:
-                dates[name] = first - timedelta(days=(first.weekday() - SUNDAY) % 7) + timedelta(weeks=steps, days=FRIDAY_OFFSET)
+            dates[name] = offset_date(fit_kind(result.fit_id), first, convert(offset))
         intervals = {level: prediction_interval(result.fit, x, level) for level in LEVELS}
         rows.append({"row": int(row["source_row"]), "x": x, "offset": offset, "printed": printed, "dates": dates,
                      "intervals": intervals})

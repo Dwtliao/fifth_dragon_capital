@@ -74,17 +74,40 @@ def fit_section(result, reported, sources):
     lines += table(["Convention", "Disagreeing rows"], [(name, ", ".join(map(str, rows)) or "none") for name, rows in gaps.items()])
     printed_fit = result.printed_fit
     worst = max(abs(a - b) for a, b in zip(fit.residuals, printed_fit.residuals))
-    displayed = replace(result, x=[float(row["x_printed"]) for row in result.rows], fit=printed_fit)
-    stats = rg.compare_statistics(displayed, reported)
-    row_comparisons = [comparison for row in rg.compare_rows(displayed)
-                       for field, comparison in row.items() if field != "row"]
-    matching_rows = sum(rg.within(*comparison) for comparison in row_comparisons)
+    stats_ok, stats_total, matching_rows, row_total = displayed_x_check(result, reported)
     lines += ["", "### Input rounding", "",
               f"Refitting with X exactly as displayed changes the coefficient by {abs(printed_fit.slope - fit.slope):.2e}, "
               f"the intercept by {abs(printed_fit.intercept - fit.intercept):.2e} and the largest residual by {worst:.2e}. "
-              f"At printed precision, displayed X reproduces {sum(ok for *_, ok in stats)} of {len(stats)} printed statistics "
-              f"and {matching_rows} of {len(row_comparisons)} printed fitted-value, residual and cumulative-index entries."]
+              f"At printed precision, displayed X reproduces {stats_ok} of {stats_total} printed statistics "
+              f"and {matching_rows} of {row_total} printed fitted-value, residual and cumulative-index entries."]
     return lines
+
+
+def displayed_x_check(result, reported):
+    """Printed statistics and row entries that still reproduce when X is used exactly as displayed."""
+    displayed = replace(result, x=[float(row["x_printed"]) for row in result.rows], fit=result.printed_fit)
+    stats = rg.compare_statistics(displayed, reported)
+    entries = [comparison for row in rg.compare_rows(displayed) for field, comparison in row.items() if field != "row"]
+    return sum(ok for *_, ok in stats), len(stats), sum(rg.within(*entry) for entry in entries), len(entries)
+
+
+def rounding_summary(results, reported):
+    parts, clean, identical = [], [], []
+    for fit_id, result in results.items():
+        if {row["increment_class"] for row in result.rows} - {"start"} == {"unit"}:
+            identical.append(fit_id)  # displayed and exact X coincide
+            continue
+        _, _, matching, total = displayed_x_check(result, reported[fit_id])
+        parts.append(f"{fit_id}: {total - matching} of {total}")
+        if matching == total:
+            clean.append(fit_id)
+    text = ("Unrounded fractional increments reproduce both fractional sheets. Printed row entries that displayed X misses, by fit: "
+            + "; ".join(parts) + ".")
+    if clean:
+        text += f" Where displayed X misses none ({', '.join(clean)}), the printed output does not distinguish the two inputs."
+    if identical:
+        text += f" {', '.join(identical)} uses unit increments, so displayed and exact X are identical."
+    return text
 
 
 def increment_description(rows):
@@ -150,7 +173,7 @@ def render(root=ROOT):
               "- **Daily origin.** The daily Y values are source session indexes. Their gaps equal exchange-session counts, but the absolute origin "
               f"cannot be tested because the session calendar covers {rg.sessions.START.year}–{rg.sessions.END.year}. A separately sourced historical "
               "schedule is needed for that check.",
-              "- **Rounding.** Unrounded fractional increments reproduce both fractional sheets. Displayed X also matches every checked printed value for the fractional daily fit, so the printed output does not distinguish the two inputs there. Displayed X fails eight row comparisons for the weekly fit. The five-observation fit uses unit increments.",
+              "- **Rounding.** " + rounding_summary(results, reported),
               "- **Projection dates.** " + projection_summary(results),
               "- **Not reproduced here.** The monthly primary cycle has no printed regression. The theoretical durations and the weekly sheet's "
               "`[Lucas 76 + 29 = 105] / 2 = 52.5?` annotation remain analyst-reported."]

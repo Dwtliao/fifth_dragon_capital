@@ -10,10 +10,11 @@ Last updated December 3, 2026. Keep this file current as work is reviewed and me
 | Phase 2 SPX evaluator, evidence levels and reporting | Merged | PR #100, `dcec88d` |
 | E2 provenance for SH-008 and SH-009 | Merged | PR #101, `315854a` |
 | SH-001 two-source market verification | Wait for the completed December 7, 2026 session | [Task 1](#task-1--complete-the-sh-001-market-check-after-december-7) |
-| Phase 3 regression reproduction | Implemented on `feature/cycle-regression-reproduction`. Full suite 242 passed, 78 skipped. PR pending | [Task 2](#task-2--reproduce-the-three-harley-regressions) |
-| Phase 3 walk-forward validation and benchmarks | Depends on the regression and calendar conventions in Task 2 | [Tasks 3 and 4](#task-3--build-expanding-window-validation) |
+| Phase 3 regression reproduction | Merged: PR #102, `61ab2ed` | [Task 2](#task-2--reproduce-the-three-harley-regressions) |
+| Phase 3 walk-forward validation | `walk-v1` analyst-turn replay implemented on `feature/cycle-walk-forward`. OHLC verification and the independent cohort remain open | [Task 3](#task-3--build-expanding-window-validation) |
+| Phase 3 benchmarks | Not started | [Task 4](#task-4--compare-against-benchmarks) |
 
-**Start with Task 2.** Run Task 1 as a separate data update when the completed December 7 bars become available. The first Phase 3 PR should contain the regression comparison and its tests. Start from updated `main` on a feature branch, following the repository's [development conventions](../CLAUDE.md).
+**Next.** Task 2 is merged. Task 3 has its analyst-turn replay on `feature/cycle-walk-forward` (full suite 260 passed, 78 skipped, pending review). Run Task 1 as a separate data update when the completed December 7 bars become available. It also unblocks verified confirmation dates for Task 3. Start new work from updated `main` on a feature branch, following the repository's [development conventions](../CLAUDE.md).
 
 Keep forecasts, outcomes, provenance and research outputs distinct. Use the importer for forecast and provenance additions. Leave frozen terms intact and append a revision when a forecast changes. Keep the five source screenshots and raw provider extracts in the private archive. The public repository carries the filenames, hashes, acquisition dates and source notes. [Source manifest](sources/source_manifest.csv)
 
@@ -66,12 +67,14 @@ Use the privately archived screenshots resolved through the [source manifest](so
 
 ## Task 3 — Build expanding-window validation
 
-- [ ] Define the historical cohort, minimum training count, initial forecast date, timing tolerances, and versioned evaluation protocol before examining scores. Preserve the source-series and independently detected turning-point experiments as distinct cohorts if both are tested.
-- [ ] Attach a confirmation date to each historical training input using the documented market-data rule or contemporaneous evidence. For hindsight-selected or unresolved observations, record the limitation and keep them outside any cohort that claims prospective availability.
-- [ ] At each simulated issuance date, fit only inputs already confirmed. Store the training cutoff, eligible observation IDs, model parameters, source or methodology version, next cycle rule and frozen target. Score the frozen target using only market information available as of each evaluation date.
-- [ ] Declare how to choose the upcoming short or long weekly increment before looking at the next turn. If the analyst's choice is unknown, use a fixed declared rule or score the unconditional choice as a separate benchmark.
-- [ ] Reuse the Phase 2 turning-point, window, return and confirmation calculations where they implement the same methodology. Keep simulated forecasts and outcomes outside production registers and E2/E3 aggregates.
-- [ ] Test leakage explicitly. Alter or remove bars after a simulated issuance date and verify the training set and frozen target remain identical. Verify that a turning point enters training only after its confirmation date, and that insufficient coverage stays visible.
+- [x] Define the historical cohort, minimum training count, initial forecast date, timing tolerances, and versioned evaluation protocol before examining scores. Preserve the source-series and independently detected turning-point experiments as distinct cohorts if both are tested. Done as `walk-v1`: analyst-turn cohort first (`SH-FIT-002`, `SH-FIT-003`), minimum five turns. The independently detected cohort is not built and stays separate.
+- [x] Attach a confirmation date to each historical training input using the documented market-data rule or contemporaneous evidence. For hindsight-selected or unresolved observations, record the limitation and keep them outside any cohort that claims prospective availability. Done with rule-assumed dates (fifth session after the turn). **Open:** verify against archived SPX OHLC and a historical calendar before reporting any aggregate.
+- [x] At each simulated issuance date, fit only inputs already confirmed. Store the training cutoff, eligible observation IDs, model parameters, source or methodology version, next cycle rule and frozen target. Score the frozen target using only market information available as of each evaluation date. Done for the analyst-turn cohort. Scoring uses the analyst's next listed turn, so no market data is involved yet.
+- [x] Declare how to choose the upcoming short or long weekly increment before looking at the next turn. If the analyst's choice is unknown, use a fixed declared rule or score the unconditional choice as a separate benchmark. Done: `alternate`. The unconditional short or long choice remains a Task 4 benchmark.
+- [x] Reuse the Phase 2 turning-point, window, return and confirmation calculations where they implement the same methodology. Keep simulated forecasts and outcomes outside production registers and E2/E3 aggregates. Done for windows, tolerances and the date mapping. Returns and confirmation from OHLC apply to the later independent cohort.
+- [x] Test leakage explicitly. Alter or remove bars after a simulated issuance date and verify the training set and frozen target remain identical. Verify that a turning point enters training only after its confirmation date, and that insufficient coverage stays visible. Done for turn alteration, removal, confirmation timing and insufficient training. **Open:** altering or removing OHLC bars applies to the independent cohort.
+
+**Status (December 3, 2026).** `walk-v1` replays 5 daily and 8 weekly forecasts. See the [replay report](reports/walk_forward_walk_v1.md). Aggregate rates are withheld. Items marked open above remain, and Task 3 is complete only when they close.
 
 **Done when** the simulation can be replayed from a fixed configuration and archived inputs, every target can be traced to information available at issuance, and prospective forecasts and simulated results are clearly distinguished.
 

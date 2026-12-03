@@ -3,7 +3,7 @@
 import csv
 import hashlib
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
@@ -120,6 +120,25 @@ def extract_coverage(days, meta):
     start, through = requested_coverage(meta)
     missing, extra, confirmed = calendar_gaps(days, start, through)
     return start, through, missing, extra, confirmed
+
+
+def select_extracts(directory, pattern):
+    """The newest verified extract matching `pattern`, with the sidecars of the older ones it supersedes.
+
+    Newest means the latest covered-through date, then the latest retrieval time. Filenames are not used, because a
+    tagged re-retrieval can sort before the original. Every candidate is hash-verified.
+    """
+    found = []
+    for path in sorted(Path(directory).glob(pattern)):
+        meta = read_sidecar(path)
+        try:
+            retrieved = datetime.fromisoformat(meta["retrieved_at"])
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"{path.name}: sidecar has no readable retrieved_at timestamp") from exc
+        found.append((requested_coverage(meta)[1], retrieved, path.name, path, meta))
+    require(found, f"No archived extract matches {pattern} in {directory}")
+    found.sort(key=lambda item: item[:3])
+    return found[-1][3], found[-1][4], [item[4] for item in found[:-1]]
 
 
 def read_sidecar(csv_path):

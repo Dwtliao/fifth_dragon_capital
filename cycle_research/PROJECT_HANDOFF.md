@@ -41,7 +41,7 @@ Needed to verify the walk-forward confirmation dates and to build the independen
 - [ ] Settle the 8 close disagreements with a third source if closes matter to a result. Turn detection uses highs and lows, so only forward returns are affected.
 - [ ] Decide whether to extend the verified schedule backward. The data supports it, but it changes the calendar version that outcome rows record, so it is a deliberate, separate change.
 - [ ] Obtain YCharts access for the SH-001 second-source check, or record the replacement source.
-- [ ] Re-run the archive after the December 7 close and add the new sessions as a new immutable extract. Re-running the same command after a transient provider failure reuses the verified extracts and fetches only what is missing.
+- [ ] Re-run the archive after the December 7 close and add the new sessions as a new immutable extract. Re-running the same command after a transient provider failure reuses the verified extracts and fetches only what is missing. If a provider returns an incomplete snapshot and later backfills it, run it with `--new-retrieval` to save the corrected data as a new immutable extract. The older one stays and is listed as superseded.
 
 ## Task 2 — Reproduce the three Harley regressions
 

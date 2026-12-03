@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -222,10 +222,10 @@ class TestHistory(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
             archive.write_extract(directory, "2024-07-05-yahoo-spx-ohlc", "instrument date open high low close".split(), rows,
-                                  {"provider": "P"}, "t", request)
-            archive.write_extract(directory, "2024-07-05-fred-sp500-close", ["date", "close"], [["2024-07-02", "11"]], {}, "t", request)
+                                  {"provider": "P"}, "2024-07-05T21:00:00+00:00", request)
+            archive.write_extract(directory, "2024-07-05-fred-sp500-close", ["date", "close"], [["2024-07-02", "11"]], {}, "2024-07-05T21:00:00+00:00", request)
             archive.write_extract(directory, "2024-07-05-chartexchange-spx-ohlc", "instrument date open high low close".split(), rows,
-                                  {}, "t", request)
+                                  {}, "2024-07-05T21:00:00+00:00", request)
             with mock.patch.object(sys, "argv", ["check", "--archive-dir", str(directory)]), self.assertLogs(level="ERROR") as logs:
                 self.assertEqual(check.main(), 1)
         self.assertIn("does not cover its requested window cleanly", logs.output[0])
@@ -315,3 +315,137 @@ class TestHistory(unittest.TestCase):
             self.assertIn("does not match", logs.output[0])
             self.assertEqual(csv_path.read_bytes(), tampered)  # nothing was overwritten
             self.assertEqual(len(fetched), 1)  # neither refused run refetched
+
+
+HEADER = "instrument date open high low close".split()
+THREE = [["SPX", "2024-07-02", "10", "12", "9", "11"], ["SPX", "2024-07-03", "10", "12", "9", "11"],
+         ["SPX", "2024-07-05", "10", "12", "9", "11"]]
+FRED_ROWS = [["2024-07-02", "11"], ["2024-07-03", "11"], ["2024-07-05", "11"]]
+
+
+def run_archive(directory, flags, yahoo, fred, hour):
+    """Run the archive CLI for a fixed requested window at a fixed retrieval time."""
+    archive = load_script("archive_spx_history")
+    moment = datetime(2024, 7, 5, hour, 30, 15, tzinfo=timezone.utc)
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return moment
+
+    argv = ["archive", "--archive-dir", str(directory), "--start", "2024-07-02", *flags]
+    with mock.patch.object(sys, "argv", argv), mock.patch.object(archive, "fetch_yahoo", yahoo), \
+            mock.patch.object(archive, "fetch_fred", fred), mock.patch.object(archive, "datetime", Frozen), \
+            mock.patch.object(archive.sessions, "completed_through", lambda as_of, now: date(2024, 7, 5)):
+        return archive.main()
+
+
+class TestNewRetrieval(unittest.TestCase):
+    def fetchers(self, yahoo_rows, calls):
+        def yahoo(start, through):
+            calls["yahoo"] += 1
+            return HEADER, yahoo_rows
+
+        def fred(start, through):
+            calls["fred"] += 1
+            return ["date", "close"], FRED_ROWS
+
+        return yahoo, fred
+
+    def test_new_retrieval_saves_a_backfilled_snapshot_and_keeps_the_original(self):
+        calls = {"yahoo": 0, "fred": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            yahoo, fred = self.fetchers(THREE[:-1], calls)  # the provider's first snapshot lacks the latest session
+            self.assertEqual(run_archive(directory, [], yahoo, fred, 21), 0)
+            original = directory / "2024-07-05-yahoo-spx-ohlc.csv"
+            before = {p.name: p.read_bytes() for p in directory.iterdir()}
+            backfilled, fred = self.fetchers(THREE, calls)
+            self.assertEqual(run_archive(directory, [], backfilled, fred, 22), 0)  # without the flag the old extract is reused
+            self.assertEqual(calls["yahoo"], 1)
+            self.assertEqual(run_archive(directory, ["--new-retrieval", "backfill"], backfilled, fred, 23), 0)
+            self.assertEqual(calls["yahoo"], 2)
+            fresh = directory / "2024-07-05-backfill-yahoo-spx-ohlc.csv"
+            self.assertTrue(fresh.exists() and (directory / "2024-07-05-backfill-fred-sp500-close.csv").exists())
+            self.assertEqual({n: b for n, b in ((p.name, p.read_bytes()) for p in directory.iterdir()) if n in before}, before)
+            self.assertEqual(history.read_sidecar(fresh)["retrieval_tag"], "backfill")
+            self.assertEqual(history.read_sidecar(fresh)["requested"], history.read_sidecar(original)["requested"])
+            self.assertEqual(len(history.read_ohlc(original)), 2)
+            self.assertEqual(len(history.read_ohlc(fresh)), 3)
+            self.assertEqual(sorted(p.name for p in directory.glob("*-yahoo-spx-ohlc.csv")), [fresh.name, original.name])
+
+    def test_selection_uses_retrieval_time_not_the_filename(self):
+        calls = {"yahoo": 0, "fred": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            old, fred = self.fetchers(THREE[:-1], calls)
+            new, _ = self.fetchers(THREE, calls)
+            run_archive(directory, [], old, fred, 21)
+            run_archive(directory, ["--new-retrieval", "backfill"], new, fred, 23)
+            names = sorted(p.name for p in directory.glob("*-yahoo-spx-ohlc.csv"))
+            self.assertEqual(names[-1], "2024-07-05-yahoo-spx-ohlc.csv")  # the stale extract sorts last by name
+            chosen, meta, older = history.select_extracts(directory, "*-yahoo-spx-ohlc.csv")
+            self.assertEqual(chosen.name, "2024-07-05-backfill-yahoo-spx-ohlc.csv")
+            self.assertEqual([m["filename"] for m in older], ["2024-07-05-yahoo-spx-ohlc.csv"])
+            self.assertEqual(history.extract_coverage(history.read_ohlc(chosen), meta)[2], [])
+            stale_meta = older[0]
+            self.assertEqual(history.extract_coverage(history.read_ohlc(directory / stale_meta["filename"]), stale_meta)[2],
+                             [date(2024, 7, 5)])
+            with self.assertRaisesRegex(ValueError, "No archived extract"):
+                history.select_extracts(directory, "*-missing.csv")
+            sidecar = directory / "2024-07-05-yahoo-spx-ohlc.json"
+            sidecar.write_text(sidecar.read_text().replace(history.read_sidecar(directory / "2024-07-05-yahoo-spx-ohlc.csv")["retrieved_at"], "t"))
+            with self.assertRaisesRegex(ValueError, "no readable retrieved_at"):
+                history.select_extracts(directory, "*-yahoo-spx-ohlc.csv")
+
+    def test_the_same_tag_continues_a_partial_new_retrieval(self):
+        calls = {"yahoo": 0, "fred": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            yahoo, fred = self.fetchers(THREE, calls)
+
+            def failing_fred(start, through):
+                calls["fred"] += 1
+                raise subprocess.CalledProcessError(22, "curl")
+
+            flags = ["--new-retrieval", "r2"]
+            self.assertEqual(run_archive(directory, flags, yahoo, failing_fred, 21), 1)
+            first = (directory / "2024-07-05-r2-yahoo-spx-ohlc.csv").read_bytes()
+            self.assertEqual(run_archive(directory, flags, yahoo, fred, 22), 0)  # the same tag reuses Yahoo and adds FRED
+            self.assertEqual(calls["yahoo"], 1)
+            self.assertEqual((directory / "2024-07-05-r2-yahoo-spx-ohlc.csv").read_bytes(), first)
+            self.assertTrue((directory / "2024-07-05-r2-fred-sp500-close.csv").exists())
+
+    def test_an_automatic_tag_comes_from_the_retrieval_time(self):
+        calls = {"yahoo": 0, "fred": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            yahoo, fred = self.fetchers(THREE, calls)
+            with self.assertLogs(level="INFO") as logs:
+                self.assertEqual(run_archive(directory, ["--new-retrieval"], yahoo, fred, 21), 0)
+            self.assertTrue((directory / "2024-07-05-r20240705T213015Z-yahoo-spx-ohlc.csv").exists())
+            self.assertTrue(any("re-run with --new-retrieval r20240705T213015Z" in line for line in logs.output))
+
+    def test_a_tag_must_be_a_plain_label(self):
+        calls = {"yahoo": 0, "fred": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            yahoo, fred = self.fetchers(THREE, calls)
+            for bad in ("../escape", "a b", "x" * 33):
+                with self.subTest(tag=bad), self.assertRaises(SystemExit):
+                    run_archive(Path(directory), ["--new-retrieval", bad], yahoo, fred, 21)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_report_lists_superseded_extracts_and_is_unchanged_without_them(self):
+        days = [date(2026, 11, 12), date(2026, 11, 13), date(2026, 11, 16)]
+        prices = {day: bar(7123.45 + i, 7223.45 + i) for i, day in enumerate(days)}
+        meta = {"provider": "P", "retrieved_at": "2026-12-08T09:00:00-05:00", "csv_sha256": "b" * 64,
+                "requested": {"start": "2026-11-12", "through": "2026-11-16"}}
+        older = {**meta, "retrieved_at": "2026-12-07T17:00:00-05:00", "csv_sha256": "c" * 64, "coverage": {"rows": 2}}
+        plain = history_report.render((prices, meta), ({d: v[3] for d, v in prices.items()}, meta), (prices, meta))
+        self.assertNotIn("Superseded extracts", plain)
+        self.assertEqual(plain, history_report.render((prices, meta), ({d: v[3] for d, v in prices.items()}, meta), (prices, meta),
+                                                      superseded={"Primary OHLC": []}))
+        text = history_report.render((prices, meta), ({d: v[3] for d, v in prices.items()}, meta), (prices, meta),
+                                     superseded={"Primary OHLC": [{**older, "retrieval_tag": "first"}]})
+        self.assertIn("## Superseded extracts", text)
+        self.assertIn("| Primary OHLC | first | 2026-12-07T17:00:00-05:00 | 2026-11-12 to 2026-11-16 | 2 | `" + "c" * 64 + "` |", text)

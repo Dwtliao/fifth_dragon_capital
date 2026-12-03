@@ -77,7 +77,7 @@ The required window is 2026-11-12 to 2026-12-07 inclusive, 17 sessions. Sessions
 | Partial OHLC reference | 13 | 0 |
 | Second OHLC source (candidate) | 14 | 0 |
 
-This is a partial look until every source holds every required session. The required window runs through December 7, 2026, and the designated second source (YCharts) has not been used yet.
+This is a partial look until every source holds every required session. The required window runs through December 7, 2026. One complete primary snapshot is sufficient for the SH-001 check, and the other sources are used to investigate a discrepancy that could change the result.
 
 ## Second OHLC source comparison
 

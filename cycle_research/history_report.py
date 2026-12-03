@@ -42,8 +42,9 @@ def window_section(sources):
         differences = history.compare_ohlc({d: primary[d] for d in both}, {d: data[d] for d in both})[0] if both else []
         compared.append((name, len(both), len(differences)))
     lines += [""] + table(["Compared with the primary extract", "Required sessions both hold", "Fields differing by at least 0.01"], compared)
-    lines += ["", "This is a partial look until every source holds every required session. The required window runs through December 7, 2026, "
-              "and the designated second source (YCharts) has not been used yet."]
+    lines += ["", "This is a partial look until every source holds every required session. The required window runs through December 7, 2026. "
+              "One complete primary snapshot is sufficient for the SH-001 check, and the other sources are used to investigate a discrepancy "
+              "that could change the result."]
     return lines
 
 

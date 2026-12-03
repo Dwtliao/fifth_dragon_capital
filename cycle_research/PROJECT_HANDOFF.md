@@ -9,39 +9,31 @@ Last updated December 3, 2026. Keep this file current as work is reviewed and me
 | Phase 1 forecast registry and source manifest | Merged | PR #99 |
 | Phase 2 SPX evaluator, evidence levels and reporting | Merged | PR #100, `dcec88d` |
 | E2 provenance for SH-008 and SH-009 | Merged | PR #101, `315854a` |
-| SH-001 two-source market verification | Wait for the completed December 7, 2026 session | [Task 1](#task-1--complete-the-sh-001-market-check-after-december-7) |
+| SH-001 market verification | Wait for the completed December 7, 2026 session | [Task 1](#task-1--complete-the-sh-001-market-check-after-december-7) |
 | Phase 3 regression reproduction | Merged: PR #102, `61ab2ed` | [Task 2](#task-2--reproduce-the-three-harley-regressions) |
 | Phase 3 walk-forward validation | `walk-v1` analyst-turn replay merged in PR #103, `6b04a29`. OHLC-verified confirmation dates and the independent cohort remain open | [Task 3](#task-3--build-expanding-window-validation) |
-| Historical SPX data sourcing | Started December 2, 2026: Yahoo OHLC and FRED closes archived privately for 2019 onward and cross-checked. A second full OHLC source and the calendar decision remain open | [Historical data sourcing](#historical-data-sourcing) |
+| Historical SPX data sourcing | Yahoo OHLC archived for 2019 onward. Reuse it for research and refresh on demand. Archive and verification tooling merged in PRs #105 and #106, and the TradingView normalizer in PR #107 | [Historical data sourcing](#historical-data-sourcing) |
 | Phase 3 benchmarks | Not started | [Task 4](#task-4--compare-against-benchmarks) |
 
-**Next.** Task 2 is merged. The analyst-turn replay for Task 3 is merged (PR #103, full suite 262 passed, 78 skipped). Run Task 1 as a separate data update when the completed December 7 bars become available. It validates the two-source workflow for SH-001 only. Verifying Task 3's training turns separately needs historical SPX bars and session calendars from 2019 onward. Start new work from updated `main` on a feature branch, following the repository's [development conventions](../CLAUDE.md).
+**Next.** Use the archived Yahoo SPX bars to verify Task 3’s confirmation dates and build the independent-turn cohort. Run Task 1 after the December 7 session when the primary result is ready to confirm. Then compare against the Task 4 benchmarks. Start new code work from updated `main` on a feature branch, following the [development conventions](../CLAUDE.md).
 
 Keep forecasts, outcomes, provenance and research outputs distinct. Use the importer for forecast and provenance additions. Leave frozen terms intact and append a revision when a forecast changes. Keep the five source screenshots and raw provider extracts in the private archive. The public repository carries the filenames, hashes, acquisition dates and source notes. [Source manifest](sources/source_manifest.csv)
 
 ## Task 1 — Complete the SH-001 market check after December 7
 
-- [ ] Retrieve completed, unadjusted SPX index OHLC for every required exchange session from **November 12 through December 7, 2026**. Use ChartExchange and YCharts as specified in the [methodology](methodology.md). Extend the original ChartExchange extract with completed bars and compare its overlapping rows with the archived snapshot. Investigate any historical provider revisions before finalizing.
-- [ ] Save both exact input CSVs privately with provider, source URL, retrieval timestamp with offset, covered session dates, and file SHA-256. Record the archive references and the comparison result in the research record.
-- [ ] Compare all four OHLC fields session by session at `0.01` SPX index-point precision. Verify exchange holiday handling and coverage before comparing prices. Record missing sessions or price discrepancies with the affected dates and fields. Leave the two-source check pending if the disagreement affects the result or the required coverage is incomplete.
-- [ ] Dry-run `scripts/evaluate_cycle_forecasts.py` for `SH-001` using each verified CSV. Compare the `turn-v1` outcome, turning-point date and price, confirmation date, timing errors and available forward returns. The November 20 local low of `6882.66` and its five-session return of `6.29%` are reconciliation points from the provisional run. The broader sensitivity methods keep their own completion dates.
-- [ ] Append the verified primary outcome through the evaluator and regenerate the [performance report](reports/forecast_performance.md) with the documented as-of date. Confirm a repeat evaluation appends zero duplicate rows. Record the two-source check separately from publication verification. SH-001 remains E1 and stays outside prospective aggregates until independent E3 evidence establishes prior publication.
-
-**Done when** the primary window has complete coverage from both providers, discrepancies are resolved or clearly documented, the verified output is reproducible from the archived files, and the report preserves SH-001's E1 eligibility.
+- [ ] Retrieve completed, unadjusted Yahoo SPX (`^GSPC`) daily OHLC for every required session from **November 12 through December 7, 2026**. Check coverage and price bounds, then archive the exact input privately with the provider, retrieval time, covered dates and SHA-256.
+- [ ] Dry-run `scripts/evaluate_cycle_forecasts.py` for `SH-001` with that snapshot. Check the turning point, confirmation date, timing errors and available returns against the provisional result. Investigate any difference that changes the turning point, score or interpretation. The sensitivity methods have their own confirmation dates.
+- [ ] Append the primary outcome through the evaluator and regenerate the [performance report](reports/forecast_performance.md). Check that rerunning adds no duplicate rows. SH-001 remains E1 and stays outside prospective aggregates until independent E3 evidence establishes prior publication.
 
 ## Historical data sourcing
 
-Needed to verify the walk-forward confirmation dates and to build the independent turn cohort. Tooling: `scripts/archive_spx_history.py` and `scripts/check_spx_history.py`. Results: [verification report](reports/spx_history_verification.md). The extracts stay in the private archive.
+Reuse the private Yahoo SPX snapshot covering 1,991 sessions from 2019-01-02 through 2026-12-02. Fetch a new snapshot only when a forecast becomes eligible for confirmation or a research run needs a later cutoff. Use a completed, gap-free window and record the exact snapshot so the run can be reproduced. A second provider is optional when a material data issue needs investigation. See the [verification report](reports/spx_history_verification.md) for previous provider comparisons.
 
-- [x] Archive daily SPX OHLC (Yahoo, 1,991 sessions, 2019-01-02 to 2026-12-02) and an independent close series (FRED, 1,990 sessions) with hash sidecars. Bars pass OHLC bounds checks.
-- [x] Compare the observed session set with the repository holiday rules over 2019 to 2026. Zero unexplained differences, and the 2025-01-09 closure is confirmed by the data.
-- [x] Cross-check closes. Yahoo and FRED disagree by at least 0.01 on 8 sessions (2019 to 2021, largest 5.29). The ChartExchange sample disagrees with Yahoo on 2 fields, including one 22-point close on 2026-10-27. Neither falls in the SH-001 window, where Yahoo and ChartExchange match to the cent on all 13 shared sessions.
-- [x] Validate each extract against the window its sidecar recorded as requested. This caught FRED omitting the latest requested session (2026-12-02), which a first-to-last-bar check missed. The check script now refuses a primary extract that is short or has a bar on a closure.
-- [ ] Source a second full OHLC series for 2019 onward. FRED is close-only, so highs and lows are single-sourced. This is required before any turn is detected from the history.
-- [ ] Settle the 8 close disagreements with a third source if closes matter to a result. Turn detection uses highs and lows, so only forward returns are affected.
-- [ ] Decide whether to extend the verified schedule backward. The data supports it, but it changes the calendar version that outcome rows record, so it is a deliberate, separate change.
-- [ ] Obtain YCharts access for the SH-001 second-source check, or record the replacement source.
-- [ ] Re-run the archive after the December 7 close and add the new sessions as a new immutable extract. Re-running the same command after a transient provider failure reuses the verified extracts and fetches only what is missing. If a provider returns an incomplete snapshot and later backfills it, run it with `--new-retrieval` to save the corrected data as a new immutable extract. The older one stays and is listed as superseded.
+A manually downloaded TradingView `SP:SPX` daily CSV with ISO dates is an alternate for manual review and can be used in scripts if permitted. The December 2 export is already archived privately and covers 2,495 sessions from 2016-12-29 through 2026-12-02. The existing Yahoo and TradingView comparison found identical turning-point candidates at all four tested neighborhoods. Further provider qualification is optional.
+
+For the historical cohort, document the session calendar used and label any rule-assumed dates. Keep that research calendar separate from the production evaluation calendar if earlier dates require different coverage.
+
+Tooling: `scripts/archive_spx_history.py` archives Yahoo OHLC and FRED closes, `scripts/normalize_tradingview_export.py` archives and normalizes a manual TradingView download, and `scripts/check_spx_history.py` writes the aggregate-only [verification report](reports/spx_history_verification.md). The [README](README.md) shows the commands and the [methodology](methodology.md) states the comparison rules. All files stay in the private archive, and the report lists dates and difference sizes, never prices.
 
 ## Task 2 — Reproduce the three Harley regressions
 
@@ -117,8 +109,12 @@ Run from the repository root with the project Python environment active.
 
 ```bash
 python scripts/update_cycle_forecasts.py --dry-run
-python -m pytest tests/test_cycle_forecasts.py tests/test_cycle_evaluation.py -q
+python -m pytest tests/test_cycle_forecasts.py tests/test_cycle_evaluation.py tests/test_cycle_regression.py \
+  tests/test_cycle_walk_forward.py tests/test_cycle_history.py tests/test_cycle_tradingview.py -q
 python -m pytest -q
+python scripts/reproduce_cycle_regressions.py --check
+python scripts/run_walk_forward.py --check
+python scripts/check_spx_history.py --check   # needs the private archive; the tests use synthetic data
 git diff --check
 ```
 

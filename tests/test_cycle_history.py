@@ -13,7 +13,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from cycle_research import history, history_report
+from cycle_research import archive_io, history, history_report
 from cycle_research.registry import ROOT
 
 D = Decimal
@@ -155,7 +155,7 @@ class TestHistory(unittest.TestCase):
                         raise OSError("simulated sidecar failure")
                     return real_link(source, target)
 
-                with mock.patch.object(archive.os, "link", failing_second_link), self.assertRaises(OSError):
+                with mock.patch.object(os, "link", failing_second_link), self.assertRaises(OSError):
                     archive.write_extract(directory, "x", *args)
                 orphan = directory / "x.csv"
                 self.assertTrue(orphan.exists() and not (directory / "x.json").exists())
@@ -174,7 +174,7 @@ class TestHistory(unittest.TestCase):
         args = (["date", "close"], [["2024-01-02", "10.00"]], {}, RETRIEVED, REQUEST)
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
-            real, calls = archive.write_private, []
+            real, calls = archive_io.write_private, []
 
             def failing_sidecar(path, text):
                 calls.append(path)
@@ -182,7 +182,7 @@ class TestHistory(unittest.TestCase):
                     raise OSError("disk full")
                 return real(path, text)
 
-            with mock.patch.object(archive, "write_private", failing_sidecar), self.assertRaises(OSError):
+            with mock.patch.object(archive_io, "write_private", failing_sidecar), self.assertRaises(OSError):
                 archive.write_extract(directory, "x", *args)
             self.assertEqual(list(directory.iterdir()), [])
             archive.write_extract(directory, "x", *args)

@@ -52,6 +52,14 @@ Personal trading infrastructure. PostgreSQL DB + Python + Streamlit dashboard.
 Owner: David Liao (david.liao@precisetarget.com)
 
 **Workflow:** short-lived `feature/*` or `fix/*` branches off `main`, one PR per change, merge immediately once verified. Don't commit directly to `main`.
+
+**After a PR merges (do this every time, without being asked):**
+1. `git checkout main`, `git pull --ff-only origin main`, then `git fetch --prune`.
+2. List what is merged with `git branch --merged main` and `git branch -r --merged origin/main`.
+3. Delete each merged branch locally with `git branch -d <name>` and on GitHub with `git push origin --delete <name>`. Pass branch names as separate arguments, not as one quoted variable.
+4. Never delete a branch that is not merged into `main` (for example `update_morning_brief1`). If git refuses `-d` for a branch that looks merged, check that its tip is reachable from `main` (`git merge-base --is-ancestor <branch> main`) before using `-D`, and say so.
+5. Report what was deleted, what was kept and why, and confirm `main` matches `origin/main`.
+
 **Codex CLI:** in this user's CLI session, **Shift+Tab** switches into/out of Plan mode.
 **Git identity for commits:** always use `-c user.email="david.liao@precisetarget.com" -c user.name="David Liao"`
 **morning_brief WIP:** the Confirmation Hierarchy feature (#66) Part 1 lives on branch `update_morning_brief1` (committed, pushed, NOT merged into main) — has a known blocking bug, see "Known open items" below. Don't build Part 2 on top of it until that's fixed.

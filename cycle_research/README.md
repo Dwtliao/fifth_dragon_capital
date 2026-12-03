@@ -81,6 +81,8 @@ The [protocol](methodology.md#walk-forward-protocol-for-analyst-turns-walk-v1) a
 
 ## Archive and verify SPX history
 
+Reuse archived Yahoo Finance (`^GSPC`) OHLC for cycle research. Refresh on demand after a forecast’s confirmation window closes or when a study needs later coverage. One complete SPX snapshot is enough for an evaluation. The commands below are available for archiving and optional provider comparisons.
+
 ```bash
 python scripts/archive_spx_history.py   # fetch Yahoo OHLC and FRED closes into the private archive, with hash sidecars
 python scripts/check_spx_history.py     # verify the archive and rewrite the aggregate-only report (--check compares)
@@ -89,3 +91,11 @@ python scripts/check_spx_history.py     # verify the archive and rewrite the agg
 The archive lives outside the repository (`.private/fifth_dragon_capital/cycle_research/market_data/` beside it), and the script rejects any destination inside the checkout. Files are created owner-only and published atomically. If a write is interrupted, the next run moves the half-published file aside as `*.incomplete` and proceeds. The command is safe to re-run after a partial failure: a provider whose archive is complete, hash-verified and was made for the same requested window is reused as is, and only the missing providers are fetched. An archive for a different window, or one that fails its hash, stops the run and is never modified.
 
 If a provider returns an incomplete snapshot and later backfills it, a plain re-run reuses the old extract. Run `python scripts/archive_spx_history.py --new-retrieval` to fetch again into new extracts, or `--new-retrieval TAG` to name the retrieval (1 to 32 letters or digits). A bare flag generates a tag from the retrieval time plus a random suffix, so two bare runs never share one. An explicit tag is a retry: re-running with the same tag continues that retrieval after a partial failure. Earlier extracts are never modified, and `scripts/check_spx_history.py` uses the newest extract by the last session actually present, then retrieval time (the requested window is for validation only, so an extract that asked for more than the provider returned cannot displace a complete one). Sidecars must carry a timezone offset on `retrieved_at`., listing the older ones as superseded in the report. The scripts need no provider credentials. FRED is fetched through `curl` because the bundled Python lacks CA roots here. The verification report can only be regenerated where the archive exists, so tests use synthetic extracts.
+
+## Normalize a TradingView export
+
+```bash
+python scripts/normalize_tradingview_export.py --input ~/Downloads/SP_DLY_SPX_1D_tradingview.csv
+```
+
+Archives the manual TradingView chart download byte-for-byte and writes a normalized `instrument,date,open,high,low,close` extract, both owner-only in the private archive with provenance sidecars. Only the `time`, `open`, `high`, `low` and `close` columns are read, so repeated indicator headers such as `EMA` are ignored. Dates are the ISO day labels used directly as session dates, prices keep their printed precision, and sessions must match the holiday rules (known closures excepted) with the last bar reaching the last session completed at retrieval. That session is always derived from the retrieval time, and `--through` may name an earlier expected last session but is rejected if it is later, so an unfinished bar cannot be admitted. Pass `--retrieved-at` with `--retrieved-evidence` when the real download time is known. Otherwise the file modification time is used and labeled as an estimate. The export is kept for reconciliation only. It must not feed scripted research outcomes unless TradingView's terms are confirmed to allow it. `scripts/check_spx_history.py` adds a second-source section to the verification report when a normalized extract is present.

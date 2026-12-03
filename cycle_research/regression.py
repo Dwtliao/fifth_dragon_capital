@@ -149,7 +149,10 @@ def load_inputs(root=ROOT):
     for row in read_rows(data / "cycle_regression_inputs.csv", INPUT_FIELDS):
         inputs.setdefault(row["fit_id"], []).append(row)
     for row in read_rows(data / "cycle_regression_reported.csv", REPORTED_FIELDS):
-        reported.setdefault(row["fit_id"], {})[row["statistic"]] = row
+        fit_id, statistic = row["fit_id"], row["statistic"]
+        statistics = reported.setdefault(fit_id, {})
+        require(statistic not in statistics, f"{fit_id}: duplicate printed statistic {statistic}")
+        statistics[statistic] = row
     require(set(inputs) == set(reported), "Every fit needs inputs and printed statistics")
     for fit_id, rows in inputs.items():
         validate_rows(fit_id, rows)

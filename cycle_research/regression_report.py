@@ -1,5 +1,6 @@
 """Render the regression reproduction as a deterministic Markdown comparison."""
 
+from dataclasses import replace
 from datetime import timedelta
 
 from . import regression as rg
@@ -73,11 +74,16 @@ def fit_section(result, reported, sources):
     lines += table(["Convention", "Disagreeing rows"], [(name, ", ".join(map(str, rows)) or "none") for name, rows in gaps.items()])
     printed_fit = result.printed_fit
     worst = max(abs(a - b) for a, b in zip(fit.residuals, printed_fit.residuals))
+    displayed = replace(result, x=[float(row["x_printed"]) for row in result.rows], fit=printed_fit)
+    stats = rg.compare_statistics(displayed, reported)
+    row_comparisons = [comparison for row in rg.compare_rows(displayed)
+                       for field, comparison in row.items() if field != "row"]
+    matching_rows = sum(rg.within(*comparison) for comparison in row_comparisons)
     lines += ["", "### Input rounding", "",
               f"Refitting with X exactly as displayed changes the coefficient by {abs(printed_fit.slope - fit.slope):.2e}, "
               f"the intercept by {abs(printed_fit.intercept - fit.intercept):.2e} and the largest residual by {worst:.2e}. "
-              f"{sum(ok for *_, ok in rg.compare_statistics(rg.Reproduction(result.fit_id, result.rows, result.fitted_rows, result.projection_rows, result.x, result.y, printed_fit, printed_fit), reported))} "
-              f"of {len(reported)} printed statistics reproduce with displayed X."]
+              f"At printed precision, displayed X reproduces {sum(ok for *_, ok in stats)} of {len(stats)} printed statistics "
+              f"and {matching_rows} of {len(row_comparisons)} printed fitted-value, residual and cumulative-index entries."]
     return lines
 
 
@@ -85,8 +91,8 @@ def increment_description(rows):
     classes = {row["increment_class"] for row in rows} - {"start"}
     if classes == {"unit"}:
         return "X uses unit increments (0, 1, 2, ...)."
-    return ("X uses unrounded increments of 1/φ (long, 0.618034) and 1 − 1/φ (short, 0.381966), "
-            "chosen per row as printed.")
+    return ("The reconstruction uses unrounded increments of 1/φ (long, shown as 0.618034) and "
+            "1 − 1/φ (short, shown as 0.381966) in the transcribed sequence.")
 
 
 def projection_summary(results):
@@ -144,7 +150,7 @@ def render(root=ROOT):
               "- **Daily origin.** The daily Y values are source session indexes. Their gaps equal exchange-session counts, but the absolute origin "
               f"cannot be tested because the session calendar covers {rg.sessions.START.year}–{rg.sessions.END.year}. A separately sourced historical "
               "schedule is needed for that check.",
-              "- **Rounding.** The two fractional sheets compute with unrounded 1/φ increments. Fits that use X as displayed differ slightly, so tolerance follows the printed precision. The five-observation sheet uses unit increments and is unaffected.",
+              "- **Rounding.** Unrounded fractional increments reproduce both fractional sheets. Displayed X also matches every checked printed value for the fractional daily fit, so the printed output does not distinguish the two inputs there. Displayed X fails eight row comparisons for the weekly fit. The five-observation fit uses unit increments.",
               "- **Projection dates.** " + projection_summary(results),
               "- **Not reproduced here.** The monthly primary cycle has no printed regression. The theoretical durations and the weekly sheet's "
               "`[Lucas 76 + 29 = 105] / 2 = 52.5?` annotation remain analyst-reported."]

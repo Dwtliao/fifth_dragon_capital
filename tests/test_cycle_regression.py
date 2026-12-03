@@ -1,7 +1,11 @@
 import hashlib
 import math
+import shutil
+import tempfile
 import unittest
+from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 from cycle_research import regression as rg
 from cycle_research import regression_report
@@ -21,6 +25,20 @@ class TestRegression(unittest.TestCase):
         self.assertAlmostEqual(fit.residual_se, 0, places=12)
         self.assertAlmostEqual(fit.r_squared, 1)
         self.assertEqual((fit.n, fit.df), (4, 2))
+
+    def test_duplicate_printed_statistic_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "data"
+            data.mkdir()
+            for filename in ("cycle_regression_inputs.csv", "cycle_regression_reported.csv"):
+                shutil.copyfile(ROOT / "data" / filename, data / filename)
+            path = data / "cycle_regression_reported.csv"
+            header, body = path.read_text(encoding="utf-8").split("\n", 1)
+            path.write_text(f"{header}\nSH-FIT-001,SH-SRC-001,constant,0.00,Conflicting input\n{body}",
+                            encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "SH-FIT-001: duplicate printed statistic constant"):
+                rg.load_inputs(root)
 
     def test_hand_computed_residuals_and_statistics(self):
         fit = rg.ols([0, 1, 2], [0, 2, 1])
@@ -71,13 +89,26 @@ class TestRegression(unittest.TestCase):
                         with self.subTest(fit=fit_id, row=entry["row"], field=field):
                             self.assertTrue(rg.within(*entry[field]), entry[field])
 
-    def test_sheet_uses_unrounded_increments_not_displayed_x(self):
+    def test_displayed_x_matches_daily_but_misses_eight_weekly_entries(self):
+        for fit_id, expected_mismatches in (("SH-FIT-001", 0), ("SH-FIT-002", 0), ("SH-FIT-003", 8)):
+            result = self.results[fit_id]
+            displayed = replace(result, x=[float(row["x_printed"]) for row in result.rows], fit=result.printed_fit)
+            mismatches = sum(not rg.within(*comparison) for row in rg.compare_rows(displayed)
+                             for field, comparison in row.items() if field != "row")
+            with self.subTest(fit=fit_id):
+                self.assertTrue(all(ok for *_, ok in rg.compare_statistics(displayed, self.reported[fit_id])))
+                self.assertEqual(mismatches, expected_mismatches)
+
+    def test_weekly_fit_differs_with_displayed_x(self):
         weekly = self.results["SH-FIT-003"]
         self.assertNotEqual(weekly.fit.slope, weekly.printed_fit.slope)
         self.assertLess(abs(weekly.fit.slope - weekly.printed_fit.slope), 1e-5)
         worst = max(abs(a - b) for a, b in zip(weekly.fit.residuals, weekly.printed_fit.residuals))
         self.assertLess(worst, 5e-4)
         self.assertEqual(rg.round_half_up(2.5), 3)
+
+    def test_first_increment_preserves_blank_and_printed_zero(self):
+        self.assertEqual([rows[0]["increment_printed"] for rows in self.inputs.values()], ["", "0", "0"])
 
     def test_daily_gaps_match_exchange_sessions_and_holidays_matter(self):
         for fit_id in ("SH-FIT-001", "SH-FIT-002"):
@@ -165,7 +196,10 @@ class TestRegression(unittest.TestCase):
         self.assertEqual(committed, first)
         self.assertIn("supplies no evidence of predictive skill", first)
         self.assertIn("X uses unit increments (0, 1, 2, ...).", first)
-        self.assertEqual(first.count("X uses unrounded increments of 1/φ"), 2)
+        self.assertEqual(first.count("The reconstruction uses unrounded increments of 1/φ"), 2)
+        self.assertIn("Displayed X also matches every checked printed value for the fractional daily fit", first)
+        self.assertIn("Displayed X fails eight row comparisons for the weekly fit", first)
+        self.assertNotIn("The two fractional sheets compute with unrounded", first)
         self.assertIn("conditional on the fitted model", first)
         self.assertIn("omit uncertainty from choosing the turning points", first)
         self.assertNotIn("narrower than the true uncertainty", first)

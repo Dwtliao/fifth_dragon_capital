@@ -64,11 +64,11 @@ Rows whose date-derived gap disagrees with the printed Y gap, counting between c
 
 ### Input rounding
 
-Refitting with X exactly as displayed changes the coefficient by 0.00e+00, the intercept by 0.00e+00 and the largest residual by 0.00e+00. 6 of 6 printed statistics reproduce with displayed X.
+Refitting with X exactly as displayed changes the coefficient by 0.00e+00, the intercept by 0.00e+00 and the largest residual by 0.00e+00. At printed precision, displayed X reproduces 6 of 6 printed statistics and 17 of 17 printed fitted-value, residual and cumulative-index entries.
 
 ## SH-FIT-002 · December 2 ten-observation fractional daily fit
 
-Source `SH-SRC-005` (S&P 500 Daily Trading Cycles), model version 2026-12-02. X uses unrounded increments of 1/φ (long, 0.618034) and 1 − 1/φ (short, 0.381966), chosen per row as printed. Y is the source index in trading sessions.
+Source `SH-SRC-005` (S&P 500 Daily Trading Cycles), model version 2026-12-02. The reconstruction uses unrounded increments of 1/φ (long, shown as 0.618034) and 1 − 1/φ (short, shown as 0.381966) in the transcribed sequence. Y is the source index in trading sessions.
 
 ### Statistics
 
@@ -124,11 +124,11 @@ Rows whose date-derived gap disagrees with the printed Y gap, counting between c
 
 ### Input rounding
 
-Refitting with X exactly as displayed changes the coefficient by 1.24e-07, the intercept by 5.60e-07 and the largest residual by 9.42e-07. 7 of 7 printed statistics reproduce with displayed X.
+Refitting with X exactly as displayed changes the coefficient by 1.24e-07, the intercept by 5.60e-07 and the largest residual by 9.42e-07. At printed precision, displayed X reproduces 7 of 7 printed statistics and 36 of 36 printed fitted-value, residual and cumulative-index entries.
 
 ## SH-FIT-003 · December 2 thirteen-observation weekly fit
 
-Source `SH-SRC-004` (Weekly Primary Cycle Regression Spreadsheet), model version 2026-12-02. X uses unrounded increments of 1/φ (long, 0.618034) and 1 − 1/φ (short, 0.381966), chosen per row as printed. Y is the source index in weeks.
+Source `SH-SRC-004` (Weekly Primary Cycle Regression Spreadsheet), model version 2026-12-02. The reconstruction uses unrounded increments of 1/φ (long, shown as 0.618034) and 1 − 1/φ (short, shown as 0.381966) in the transcribed sequence. Y is the source index in weeks.
 
 ### Statistics
 
@@ -192,7 +192,7 @@ Rows whose date-derived gap disagrees with the printed Y gap, counting between c
 
 ### Input rounding
 
-Refitting with X exactly as displayed changes the coefficient by 3.96e-06, the intercept by 4.08e-06 and the largest residual by 2.33e-04. 10 of 10 printed statistics reproduce with displayed X.
+Refitting with X exactly as displayed changes the coefficient by 3.96e-06, the intercept by 4.08e-06 and the largest residual by 2.33e-04. At printed precision, displayed X reproduces 10 of 10 printed statistics and 37 of 45 printed fitted-value, residual and cumulative-index entries.
 
 ## Phase 1 parameter register against the reproduction
 
@@ -223,6 +223,6 @@ Compared at the register's precision. The five-observation sheet prints no coeff
 - **Sunday 2024-04-14.** Kept as printed. The Sunday-start week index reproduces every printed weekly gap, including the 25 and 16 around this row, while the Monday-start index disagrees on those two. That is consistent with the date being a week label under a Sunday-start convention. It does not establish what the analyst intended, so no calendar adjustment is made.
 - **Weekly origin.** Under the Sunday-start convention the printed Y implies week zero begins 1949-12-04. The first Sunday of 1950 is 1950-01-01, which is 4 weeks later. The origin remains unresolved.
 - **Daily origin.** The daily Y values are source session indexes. Their gaps equal exchange-session counts, but the absolute origin cannot be tested because the session calendar covers 2025–2028. A separately sourced historical schedule is needed for that check.
-- **Rounding.** The two fractional sheets compute with unrounded 1/φ increments. Fits that use X as displayed differ slightly, so tolerance follows the printed precision. The five-observation sheet uses unit increments and is unaffected.
+- **Rounding.** Unrounded fractional increments reproduce both fractional sheets. Displayed X also matches every checked printed value for the fractional daily fit, so the printed output does not distinguish the two inputs there. Displayed X fails eight row comparisons for the weekly fit. The five-observation fit uses unit increments.
 - **Projection dates.** Offset rounding that reproduces every printed projected date, by fit. SH-FIT-001: nearest, ceiling; SH-FIT-002: nearest; SH-FIT-003: nearest, floor. A rounding rule that matches fewer printed dates is not the sheet's convention.
 - **Not reproduced here.** The monthly primary cycle has no printed regression. The theoretical durations and the weekly sheet's `[Lucas 76 + 29 = 105] / 2 = 52.5?` annotation remain analyst-reported.

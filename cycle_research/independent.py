@@ -45,8 +45,8 @@ def load_config(path=CONFIG_PATH):
     require((snapshot["filename"], snapshot["sha256"], snapshot["cutoff"]) ==
             (turn_audit.SNAPSHOT_FILE, turn_audit.SNAPSHOT_SHA256, turn_audit.SNAPSHOT_CUTOFF.isoformat()),
             "The configuration does not pin the audited snapshot")
-    require(config["schedule"]["version"] == turn_audit.SCHEDULE_VERSION and config["schedule"]["through"] == snapshot["cutoff"],
-            "The configuration does not pin the audited schedule")
+    require(config["schedule"]["version"] == turn_audit.SCHEDULE_VERSION and config["schedule"]["through"] == snapshot["cutoff"]
+            and iso_date(config["schedule"]["start"]) == turn_audit.SCHEDULE_START, "The configuration does not pin the audited schedule")
     require(config["neighborhood_sessions"] == turn_audit.NEIGHBORHOOD == config["confirmation_sessions"],
             "The neighborhood and confirmation sessions must match turn-v1")
     return config, hashlib.sha256(raw).hexdigest()

@@ -229,6 +229,14 @@ class TestConfigAndOutputs(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "pin"):
                 ind.load_config(path)
 
+    def test_a_different_schedule_start_is_refused_under_the_same_version(self):
+        for start in ("2020-01-01", "2018-12-31"):
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "c.json"
+                path.write_text(json.dumps({**BASE, "schedule": {**BASE["schedule"], "start": start}}), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "audited schedule"):
+                    ind.load_config(path)
+
     def test_committed_rows_are_internally_consistent(self):
         def read(name):
             with (ind.SIM_DIR / name).open(encoding="utf-8", newline="") as file:

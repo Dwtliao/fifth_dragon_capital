@@ -18,6 +18,7 @@ The [project handoff](PROJECT_HANDOFF.md) tracks the next coding tasks, their ve
 | [Walk-forward replay](reports/walk_forward_walk_v1.md) | Per-forecast replay of the analyst-turn cohort under protocol `walk-v1`, with frozen forecasts and scored results in [`simulations/`](simulations/) |
 | [Walk-forward turn audit](reports/walk_forward_turn_audit.md) | Dates and dispositions of the analyst turns checked against the pinned Yahoo snapshot, with observed confirmation dates and what they would change in the replay, without prices |
 | [Independent cohort](reports/independent_cohort_indep_v1.md) | Per-forecast replay of market-detected daily anchors under protocol `indep-v1`, with frozen forecasts, scored results, skipped issuances and anchors in [`simulations/`](simulations/) |
+| [Benchmark comparison](reports/benchmark_comparison_bench_v1.md) | Paired comparison of the independent daily cohort with fixed, nominal-alternate and seeded-draw projections under identical scoring, plus separate full-cycle references |
 | [SPX history verification](reports/spx_history_verification.md) | Aggregate cross-check of the privately archived SPX extracts: sidecar hashes, session calendar and source disagreements, without prices |
 | [Source manifest](sources/source_manifest.csv) | Presentation details and verification gaps |
 
@@ -94,6 +95,16 @@ python -m unittest discover -s tests -p 'test_cycle_independent.py' -v
 ```
 
 The [protocol](methodology.md#independent-market-turn-protocol-for-the-daily-cycle-indep-v1) and [configuration](simulations/indep_v1_config.json) were frozen on December 3, 2026 before any implementation or scoring. Anchors are unique five-session lows detected from the pinned Yahoo snapshot with a past-only 25-session spacing rule. Each forecast is frozen from the bars through its issuance session and scored against market turns under `turn-v1`. The replay needs the private archive. It is a retrospective holdout, never pooled with the analyst-turn replay, and aggregate rates are withheld until the Task 4 benchmarks exist.
+
+## Benchmark comparison
+
+```bash
+python scripts/run_benchmarks.py          # score the benchmarks and rewrite the CSVs and report
+python scripts/run_benchmarks.py --check  # fail if any committed output is stale
+python -m unittest discover -s tests -p 'test_cycle_benchmarks.py' -v
+```
+
+The [protocol](methodology.md#benchmark-protocol-for-the-independent-daily-cohort-bench-v1) and [configuration](simulations/bench_v1_config.json) were frozen on December 3, 2026 before any benchmark was implemented. Each benchmark projects from the same last accepted anchor and issuance as the `indep-v1` forecast and is scored by the same function. The primary comparison is the paired hit-rate difference against 1,000 seeded draws, on exactly the issuances finalized for both. The 80- and 82-session references are reported separately and never paired. The run needs the private archive.
 
 ## Archive and verify SPX history
 

@@ -13,9 +13,9 @@ Last updated December 3, 2026. Keep this file current as work is reviewed and me
 | Phase 3 regression reproduction | Merged: PR #102, `61ab2ed` | [Task 2](#task-2--reproduce-the-three-harley-regressions) |
 | Phase 3 walk-forward validation | `walk-v1` analyst-turn replay merged in PR #103, `6b04a29`. The analyst-turn audit (Task 3A) merged in PR #108, `bc1b01e`. The `indep-v1` protocol for the independent cohort is frozen in draft PR #109 and its implementation remains open | [Task 3](#task-3--build-expanding-window-validation) |
 | Historical SPX data sourcing | Yahoo OHLC archived for 2019 onward. Reuse it for research and refresh on demand. Archive and verification tooling merged in PRs #105 and #106, and the TradingView normalizer in PR #107 | [Historical data sourcing](#historical-data-sourcing) |
-| Phase 3 benchmarks | Not started | [Task 4](#task-4--compare-against-benchmarks) |
+| Phase 3 benchmarks | `bench-v1` protocol frozen in PR #111. The daily single-interval benchmarks are implemented on a feature branch and await review. Weekly, price-pullback and forward-return comparisons remain open | [Task 4](#task-4--compare-against-benchmarks) |
 
-**Resume order.** Task 3A is merged in PR #108. Complete Task 1 once Yahoo supplies the completed December 7 session. Task 3B is implemented under the frozen `indep-v1` protocol and awaits review, then run Task 4 against the frozen cohort. Start new code work from updated `main` on a feature branch, following the [development conventions](../CLAUDE.md).
+**Resume order.** Task 3A is merged in PR #108. Complete Task 1 once Yahoo supplies the completed December 7 session. Task 3B is merged in PR #110 and the `bench-v1` implementation awaits review. Next are the open Task 4 items below. Start new code work from updated `main` on a feature branch, following the [development conventions](../CLAUDE.md).
 
 Keep forecasts, outcomes, provenance and research outputs distinct. Use the importer for forecast and provenance additions. Leave frozen terms intact and append a revision when a forecast changes. Keep the five source screenshots and raw provider extracts in the private archive. The public repository carries the filenames, hashes, acquisition dates and source notes. [Source manifest](sources/source_manifest.csv)
 
@@ -109,6 +109,8 @@ Use the frozen Task 3 protocol, archived snapshot and cutoff for the comparison.
 - [ ] Report sample counts, calendar and session timing errors where appropriate, hit and near-miss rates, directional results and forward returns. Keep projected-date returns and returns from confirmed turns separately identifiable. Keep direction-unspecified forecasts, different model versions, and evidence tiers in their established groups.
 - [ ] Document the effects of overlapping windows, shared anchors, hindsight selection, small samples, regime changes and multiple comparisons. Use dependence-aware uncertainty estimates only where sample size and design support them.
 - [ ] Add determinism and matching tests. Verify the same seed reproduces the same result, a different seed can change the sample, and benchmarks receive the same coverage and timing treatment as the model.
+
+**Status (December 3, 2026).** `bench-v1` is implemented for the daily cohort: `scripts/run_benchmarks.py` and the [comparison report](reports/benchmark_comparison_bench_v1.md). On the 28 finalized windows the model's paired hit-rate difference against the seeded draws has a median of −0.143, and 98.6% of replicates are at or below zero. That is descriptive, not a significance test. The model's horizons from its last anchor run 20 to 48 sessions, so no benchmark matches them exactly. The report records this, and the earlier assumption that they cluster near 31 and 51 was corrected. Still open: the weekly baselines, the price-pullback rule, forward returns, and a benchmark for the `walk-v1` cohort. The checkboxes above stay open until those are decided.
 
 **Done when** the comparison report shows whether any observed improvement holds against simple baselines under equivalent conditions, with denominators and unresolved limitations visible.
 

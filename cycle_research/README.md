@@ -17,6 +17,7 @@ The [project handoff](PROJECT_HANDOFF.md) tracks the next coding tasks, their ve
 | [Regression reproduction](reports/regression_reproduction.md) | Generated comparison of the reproduced fits with the printed values, projected dates and open conventions |
 | [Walk-forward replay](reports/walk_forward_walk_v1.md) | Per-forecast replay of the analyst-turn cohort under protocol `walk-v1`, with frozen forecasts and scored results in [`simulations/`](simulations/) |
 | [Walk-forward turn audit](reports/walk_forward_turn_audit.md) | Dates and dispositions of the analyst turns checked against the pinned Yahoo snapshot, with observed confirmation dates and what they would change in the replay, without prices |
+| [Independent cohort](reports/independent_cohort_indep_v1.md) | Per-forecast replay of market-detected daily anchors under protocol `indep-v1`, with frozen forecasts, scored results, skipped issuances and anchors in [`simulations/`](simulations/) |
 | [SPX history verification](reports/spx_history_verification.md) | Aggregate cross-check of the privately archived SPX extracts: sidecar hashes, session calendar and source disagreements, without prices |
 | [Source manifest](sources/source_manifest.csv) | Presentation details and verification gaps |
 
@@ -83,6 +84,16 @@ python -m unittest discover -s tests -p 'test_cycle_turn_audit.py' -v
 ```
 
 The [protocol](methodology.md#walk-forward-protocol-for-analyst-turns-walk-v1) and [configuration](simulations/walk_v1_config.json) were frozen before any result was computed. Each forecast is fitted only on turns confirmed on or before its issuance date. Simulated forecasts and results stay under `simulations/` and never enter the production registers or the E2 and E3 aggregates. The cohort uses the analyst's hindsight-selected turns with rule-assumed confirmation dates, so aggregate rates are withheld until the benchmarks in Task 4 exist. The [turn audit](reports/walk_forward_turn_audit.md) checks every transcribed date and the assumed confirmation against the pinned December 2, 2026 Yahoo snapshot and the `turn-v1` rule. It needs the private archive, uses a versioned research session schedule instead of the production evaluator calendar, and leaves the committed replay as the original baseline.
+
+## Independent market-turn cohort
+
+```bash
+python scripts/run_independent_cohort.py          # replay and rewrite the simulation CSVs and report
+python scripts/run_independent_cohort.py --check  # fail if any committed output is stale
+python -m unittest discover -s tests -p 'test_cycle_independent.py' -v
+```
+
+The [protocol](methodology.md#independent-market-turn-protocol-for-the-daily-cycle-indep-v1) and [configuration](simulations/indep_v1_config.json) were frozen on December 3, 2026 before any implementation or scoring. Anchors are unique five-session lows detected from the pinned Yahoo snapshot with a past-only 25-session spacing rule. Each forecast is frozen from the bars through its issuance session and scored against market turns under `turn-v1`. The replay needs the private archive. It is a retrospective holdout, never pooled with the analyst-turn replay, and aggregate rates are withheld until the Task 4 benchmarks exist.
 
 ## Archive and verify SPX history
 

@@ -21,7 +21,12 @@ HISTORICAL_CLOSURES = frozenset({date(2018, 12, 5)})
 KNOWN_CLOSURES = EXTRA_CLOSURES | HISTORICAL_CLOSURES
 OHLC_FIELDS = "instrument date open high low close".split()
 CLOSE_FIELDS = "date close".split()
-TOLERANCE = Decimal("0.005")  # prices carry two decimals, so any disagreement is at least 0.01
+THRESHOLD = Decimal("0.01")  # a difference counts when it is at least this many index points, exactly
+
+
+def differs(first, second):
+    """True when two prices differ by at least 0.01. A sub-cent difference from a three-decimal price does not count."""
+    return abs(first - second) >= THRESHOLD
 
 
 def sha256_file(path):
@@ -78,14 +83,14 @@ def compare_ohlc(first, second):
     differences = []
     for day in sorted(first.keys() & second.keys()):
         for name, a, b in zip(OHLC_FIELDS[2:], first[day], second[day]):
-            if abs(a - b) > TOLERANCE:
+            if differs(a, b):
                 differences.append((day, name, abs(a - b)))
     return differences, sorted(first.keys() - second.keys()), sorted(second.keys() - first.keys())
 
 
 def compare_closes(bars, closes):
     differences = [(day, "close", abs(bars[day][3] - closes[day])) for day in sorted(bars.keys() & closes.keys())
-                   if abs(bars[day][3] - closes[day]) > TOLERANCE]
+                   if differs(bars[day][3], closes[day])]
     return differences, sorted(bars.keys() - closes.keys()), sorted(closes.keys() - bars.keys())
 
 
@@ -102,6 +107,25 @@ def requested_coverage(meta):
     start, end = window.get("start"), window.get("through", window.get("end"))
     require(start and end, f"{meta.get('filename')}: sidecar records no requested coverage")
     return iso_date(start), iso_date(end)
+
+
+def rule_sessions(first, last):
+    """Sessions per the holiday rules from `first` through `last` inclusive, known closures excluded, in order."""
+    return [day for day in (first + timedelta(days=i) for i in range((last - first).days + 1))
+            if is_business_day(day) and day not in KNOWN_CLOSURES]
+
+
+def coverage_gaps(first, second):
+    """Sessions only one source holds, split by whether they fall inside the other source's own range.
+
+    Returns (first-only inside second's range, second-only inside first's range, first-only outside second's range,
+    second-only outside first's range). Sessions inside the other's range are gaps. Those outside are coverage the
+    other source does not claim. Both are computed from the original date sets, never from their intersection.
+    """
+    lo_a, hi_a, lo_b, hi_b = min(first), max(first), min(second), max(second)
+    only_a, only_b = sorted(first.keys() - second.keys()), sorted(second.keys() - first.keys())
+    return ([d for d in only_a if lo_b <= d <= hi_b], [d for d in only_b if lo_a <= d <= hi_a],
+            [d for d in only_a if not lo_b <= d <= hi_b], [d for d in only_b if not lo_a <= d <= hi_a])
 
 
 def calendar_gaps(days, first, last):
@@ -231,25 +255,34 @@ def bars_last(rows):
     return date.fromisoformat(rows[-1][1])
 
 
-def turn_candidates(bars, neighborhood):
-    """Sessions whose low is a minimum, or high a maximum, over `neighborhood` sessions either side (turn-v1).
+def turn_candidates(bars, neighborhood, calendar):
+    """Sessions whose low is a minimum, or high a maximum, over `neighborhood` calendar sessions either side (turn-v1).
 
-    The value is True when the extreme is shared with another session in the window. Bars are ranked by their own date
-    order, so both sources are compared over the same sessions.
+    Windows follow `calendar`, the expected sessions in order, so a session missing from `bars` invalidates every window
+    that spans it. Gaps are never closed up. The value is True when the extreme is shared with another session.
     """
-    days = sorted(bars)
     found = {}
-    for position in range(neighborhood, len(days) - neighborhood):
-        window = days[position - neighborhood:position + neighborhood + 1]
+    for position in range(neighborhood, len(calendar) - neighborhood):
+        window = calendar[position - neighborhood:position + neighborhood + 1]
+        if any(day not in bars for day in window):
+            continue
         for field, index, pick in (("low", 2, min), ("high", 1, max)):
             prices = [bars[day][index] for day in window]
-            price = bars[days[position]][index]
+            price = bars[calendar[position]][index]
             if price == pick(prices):
-                found[(days[position], field)] = prices.count(price) > 1
+                found[(calendar[position], field)] = prices.count(price) > 1
     return found
 
 
-def compare_turn_candidates(first, second, neighborhood):
-    """Candidates only one source has, and candidates both have but disagree on being tied."""
-    a, b = turn_candidates(first, neighborhood), turn_candidates(second, neighborhood)
-    return sorted(set(a) - set(b)), sorted(set(b) - set(a)), sorted(key for key in set(a) & set(b) if a[key] != b[key]), len(a), len(b)
+def compare_turn_candidates(first, second, neighborhood, calendar):
+    """Candidates only one source has, and candidates both have but disagree on being tied.
+
+    Only windows complete in both sources are compared, so a gap in either cannot create a spurious difference. Returns
+    (only first, only second, tie-flag differences, first's candidates, second's candidates, windows skipped for a gap).
+    """
+    usable = {calendar[p] for p in range(neighborhood, len(calendar) - neighborhood)
+              if all(day in first and day in second for day in calendar[p - neighborhood:p + neighborhood + 1])}
+    a = {key: tied for key, tied in turn_candidates(first, neighborhood, calendar).items() if key[0] in usable}
+    b = {key: tied for key, tied in turn_candidates(second, neighborhood, calendar).items() if key[0] in usable}
+    skipped = max(len(calendar) - 2 * neighborhood, 0) - len(usable)
+    return sorted(set(a) - set(b)), sorted(set(b) - set(a)), sorted(key for key in set(a) & set(b) if a[key] != b[key]), len(a), len(b), skipped

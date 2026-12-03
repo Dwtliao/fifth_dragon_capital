@@ -55,7 +55,7 @@ The series cannot say which value is right. A third source must settle any diffe
 
 ## Primary OHLC against the partial reference extract
 
-28 shared sessions (2026-10-22 to 2026-12-01). Sessions only in the reference: none. Fields differing by at least 0.01: **2**.
+28 shared sessions (reference range 2026-10-22 to 2026-12-01). Sessions the primary holds that the reference lacks inside the reference's range: none. Sessions the reference holds that the primary lacks inside the primary's range: none. Reference sessions outside the primary's range: none. Fields differing by at least 0.01: **2**.
 
 | Session | Field | Absolute difference |
 |---|---|---|
@@ -64,13 +64,26 @@ The series cannot say which value is right. A third source must settle any diffe
 
 ## SH-001 window pre-check
 
-13 sessions from 2026-11-12 through 2026-12-01 are held by both extracts. Fields differing by at least 0.01: **0**. This is a partial look only. The required window runs through December 7, 2026, and the designated second source (YCharts) has not been used yet.
+The required window is 2026-11-12 to 2026-12-07 inclusive, 17 sessions. Sessions outside it are not counted. Each source is checked against the whole window, so a missing session shows here.
+
+| Source | Required sessions present | Missing required sessions |
+|---|---|---|
+| Primary OHLC | 14 of 17 | 2026-12-03, 2026-12-04, 2026-12-07 |
+| Partial OHLC reference | 13 of 17 | 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-07 |
+| Second OHLC source (candidate) | 14 of 17 | 2026-12-03, 2026-12-04, 2026-12-07 |
+
+| Compared with the primary extract | Required sessions both hold | Fields differing by at least 0.01 |
+|---|---|---|
+| Partial OHLC reference | 13 | 0 |
+| Second OHLC source (candidate) | 14 | 0 |
+
+This is a partial look until every source holds every required session. The required window runs through December 7, 2026, and the designated second source (YCharts) has not been used yet.
 
 ## Second OHLC source comparison
 
 Candidate: TradingView (manual chart CSV export) (SP:SPX, 1D). The retrieval time `2026-12-02T19:26:59-06:00` is estimated from the downloaded file's modification time. Whether this source may be used for scripted research is a separate permission question that this comparison does not settle.
 
-1991 sessions are shared with the primary extract (2019-01-02 to 2026-12-02). The candidate also holds 504 earlier sessions. Sessions only in the primary extract: none. Sessions in the candidate inside the primary's range but absent from it: none.
+1991 sessions are shared with the primary extract (2019-01-02 to 2026-12-02). Sessions the primary holds that the candidate lacks inside the candidate's own range: none. Sessions the candidate holds that the primary lacks inside the primary's own range: none. Primary sessions outside the candidate's range, which a later or earlier retrieval would cover: none. Candidate sessions outside the primary's range: 504.
 
 | Field | Sessions differing by at least 0.01 |
 |---|---|
@@ -79,7 +92,7 @@ Candidate: TradingView (manual chart CSV export) (SP:SPX, 1D). The retrieval tim
 | low | 5 |
 | close | 1363 |
 
-SH-001 window: 14 shared sessions from 2026-11-12, with 0 differing fields.
+The SH-001 window is checked above, against the full November 12 to December 7 window.
 
 ### Disputed highs and lows
 
@@ -100,14 +113,14 @@ SH-001 window: 14 shared sessions from 2026-11-12, with 0 differing fields.
 
 ### Effect on turn candidates
 
-The `turn-v1` extremum rule applied to both sources over the shared sessions. A candidate is a session whose low is a minimum, or high a maximum, within the neighborhood. A disputed value matters only if it changes a candidate or its tie flag.
+The `turn-v1` extremum rule applied to both sources on the expected session calendar. A candidate is a session whose low is a minimum, or high a maximum, within the neighborhood. A window that spans a session missing from either source is skipped, never closed up. A disputed value matters only if it changes a candidate or its tie flag.
 
-| Neighborhood | Primary candidates | Candidate-source candidates | Only primary | Only candidate | Tie-flag differences |
-|---|---|---|---|---|---|
-| ±5 | 220 | 220 | 0 | 0 | 0 |
-| ±3 | 360 | 360 | 0 | 0 | 0 |
-| ±10 | 95 | 95 | 0 | 0 | 0 |
-| ±20 | 54 | 54 | 0 | 0 | 0 |
+| Neighborhood | Primary candidates | Candidate-source candidates | Only primary | Only candidate | Tie-flag differences | Windows skipped for a gap |
+|---|---|---|---|---|---|---|
+| ±5 | 220 | 220 | 0 | 0 | 0 | 0 |
+| ±3 | 360 | 360 | 0 | 0 | 0 | 0 |
+| ±10 | 95 | 95 | 0 | 0 | 0 | 0 |
+| ±20 | 54 | 54 | 0 | 0 | 0 | 0 |
 
 Neither reading of a disputed value changes a detected candidate or tie flag at any neighborhood, so the disputed highs and lows are not consequential for turn detection.
 

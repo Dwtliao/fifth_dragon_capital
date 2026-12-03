@@ -49,8 +49,11 @@ def archive_export(source, directory, retrieved, evidence, through=None, source_
     raw = Path(source).read_bytes()
     require_private(directory)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    through = through or sessions.completed_through(retrieved.astimezone(MARKET_TZ).date(), retrieved)
-    rows, summary = normalize_tradingview(raw, through)
+    completed = sessions.completed_through(retrieved.astimezone(MARKET_TZ).date(), retrieved)  # always derived from the retrieval time
+    if through is not None:
+        require(through <= completed, f"--through {through} is beyond the last session completed at retrieval ({completed}); "
+                                      "an unfinished bar cannot be admitted")
+    rows, summary = normalize_tradingview(raw, through or completed)
     window = {"start": summary["first"], "through": summary["last"]}
     coverage = {"first": summary["first"], "last": summary["last"], "rows": summary["rows"]}
     shared = {"provider": PROVIDER, "symbol": "SP:SPX", "interval": "1D", "source_url": source_url, "export_instructions": EXPORT_URL,
@@ -90,7 +93,7 @@ def main():
     parser.add_argument("--archive-dir", type=Path, default=DEFAULT_ARCHIVE)
     parser.add_argument("--retrieved-at", type=aware_timestamp, help="When the file was downloaded, with a timezone offset")
     parser.add_argument("--retrieved-evidence", help="What supports --retrieved-at. Required with it")
-    parser.add_argument("--through", type=iso_date, help="Expected last session. Defaults to the last session completed at retrieval")
+    parser.add_argument("--through", type=iso_date, help="Expected last session. Defaults to the last session completed at retrieval and cannot be later than it")
     args = parser.parse_args()
     if bool(args.retrieved_at) != bool(args.retrieved_evidence):
         parser.error("--retrieved-at and --retrieved-evidence go together")

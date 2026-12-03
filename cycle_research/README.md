@@ -81,6 +81,8 @@ The [protocol](methodology.md#walk-forward-protocol-for-analyst-turns-walk-v1) a
 
 ## Archive and verify SPX history
 
+Reuse archived Yahoo Finance (`^GSPC`) OHLC for cycle research. Refresh on demand after a forecast’s confirmation window closes or when a study needs later coverage. One complete SPX snapshot is enough for an evaluation. The commands below are available for archiving and optional provider comparisons.
+
 ```bash
 python scripts/archive_spx_history.py   # fetch Yahoo OHLC and FRED closes into the private archive, with hash sidecars
 python scripts/check_spx_history.py     # verify the archive and rewrite the aggregate-only report (--check compares)

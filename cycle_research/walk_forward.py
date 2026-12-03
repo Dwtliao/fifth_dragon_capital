@@ -21,7 +21,7 @@ from .registry import ROOT, iso_date, require
 SIM_DIR = ROOT / "simulations"
 CONFIG_PATH = SIM_DIR / "walk_v1_config.json"
 FORECAST_FIELDS = """sim_id protocol_version cohort series_id model_id model_version source_id issuance_date
-training_turn_count training_turn_ids training_last_confirmation confirmation_basis next_increment_rule
+training_turn_count training_turn_ids training_sha256 training_last_confirmation confirmation_basis next_increment_rule
 next_increment_class intercept slope residual_se residual_df x_next y_hat target_date target_unit
 config_sha256 frozen_sha256""".split()
 OUTCOME_FIELDS = """sim_id series_id actual_turn_id actual_date actual_confirmation evaluation_date
@@ -89,6 +89,12 @@ def cumulative_x(turns):
     return values
 
 
+def training_digest(turns):
+    """Digest of the exact training rows: ids, dates, source index values, increment labels and confirmations."""
+    rows = [[t.turn_id, t.day.isoformat(), f"{t.y:.8f}", t.increment_class, t.confirmation.isoformat(), t.basis] for t in turns]
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+
 def digest(fields):
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
 
@@ -115,6 +121,7 @@ def freeze(turns, as_of, config, config_sha, series_id):
            "model_version": eligible[0].model_version, "source_id": eligible[0].source_id,
            "issuance_date": as_of.isoformat(), "training_turn_count": str(len(eligible)),
            "training_turn_ids": ";".join(turn.turn_id for turn in eligible),
+           "training_sha256": training_digest(eligible),
            "training_last_confirmation": eligible[-1].confirmation.isoformat(),
            "confirmation_basis": ";".join(sorted({turn.basis for turn in eligible})),
            "next_increment_rule": config["next_increment_rule"], "next_increment_class": next_class,

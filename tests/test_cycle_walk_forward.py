@@ -87,6 +87,31 @@ class TestWalkForward(unittest.TestCase):
         self.assertNotEqual(wf.freeze(changed, as_of, CONFIG, SHA, "S")["frozen_sha256"], baseline["frozen_sha256"])
         self.assertEqual(wf.freeze(turns, as_of, CONFIG, SHA, "S"), baseline)
 
+    def test_digest_distinguishes_training_series_that_share_a_fit(self):
+        turns = synthetic()
+        as_of = turns[5].confirmation
+        baseline = wf.freeze(turns, as_of, CONFIG, SHA, "S")
+        # Moving the middle turns' dates leaves the fit, ids, cutoff and target unchanged.
+        moved = [turns[0]] + [replace(turn, day=turn.day + timedelta(days=3), confirmation=turn.confirmation + timedelta(days=3))
+                              for turn in turns[1:4]] + turns[4:]
+        other = wf.freeze(moved, as_of, CONFIG, SHA, "S")
+        shared = [k for k in baseline if k not in ("training_sha256", "frozen_sha256")]
+        self.assertEqual({k: baseline[k] for k in shared}, {k: other[k] for k in shared})
+        self.assertNotEqual(baseline["training_sha256"], other["training_sha256"])
+        self.assertNotEqual(baseline["frozen_sha256"], other["frozen_sha256"])
+        # A different training value or increment label also changes the digests.
+        for change in ({"y": turns[2].y + 0.5}, {"increment_class": "long"}):
+            with self.subTest(change=change):
+                altered = turns[:2] + [replace(turns[2], **change)] + turns[3:]
+                self.assertNotEqual(wf.freeze(altered, as_of, CONFIG, SHA, "S")["training_sha256"], baseline["training_sha256"])
+        # A turn confirmed later does not enter the training digest.
+        self.assertEqual(wf.freeze(turns[:6], as_of, CONFIG, SHA, "S")["training_sha256"], baseline["training_sha256"])
+
+    def test_committed_training_digest_matches_the_turns(self):
+        for row in self.frozen:
+            eligible = [t for t in self.turns[row["series_id"]] if t.turn_id in row["training_turn_ids"].split(";")]
+            self.assertEqual(row["training_sha256"], wf.training_digest(eligible))
+
     def test_next_increment_alternates_from_the_last_training_turn(self):
         turns = synthetic()
         for index in range(4, len(turns) - 1):

@@ -1,6 +1,7 @@
 {
   "protocol": "indep-v1",
-  "status": "draft",
+  "status": "frozen",
+  "frozen_on": "2026-12-03",
   "cohort": "market_detected_daily",
   "snapshot": {
     "filename": "2026-12-02-yahoo-spx-ohlc.csv",
@@ -20,5 +21,7 @@
   "target": {"model_id": "spx_trading_day", "unit": "sessions", "rounding": "half_up"},
   "scoring": {"method": "turn-v1", "primary_sessions": 3, "secondary_sessions": 5, "candidates_after_issuance": true},
   "skipped_issuance_reasons": ["insufficient_training", "target_not_after_issuance"],
+  "window_completion": {"required_before_first_candidate": 5, "required_after_window": 5, "missing_bar_on_or_before_cutoff": "incomplete_data", "needs_sessions_after_cutoff": "open"},
+  "ambiguity": "equal_closest_distance_any_direction",
   "labels": ["hit", "near_miss", "direction_incorrect", "miss", "ambiguous", "open", "incomplete_data"]
 }

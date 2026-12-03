@@ -4,6 +4,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -229,3 +230,88 @@ class TestHistory(unittest.TestCase):
                 self.assertEqual(check.main(), 1)
         self.assertIn("does not cover its requested window cleanly", logs.output[0])
         self.assertEqual(hashlib.sha256(check.REPORT.read_bytes()).hexdigest() if check.REPORT.exists() else None, before)
+
+    def test_retry_reuses_a_verified_archive_and_continues_with_the_missing_provider(self):
+        archive = load_script("archive_spx_history")
+        header = "instrument date open high low close".split()
+        yahoo_rows = [["SPX", "2024-07-02", "10", "12", "9", "11"], ["SPX", "2024-07-03", "10", "12", "9", "11"],
+                      ["SPX", "2024-07-05", "10", "12", "9", "11"]]
+        fred_rows = [["2024-07-02", "11"], ["2024-07-03", "11"], ["2024-07-05", "11"]]
+        calls = {"yahoo": 0, "fred": 0}
+        outage = {"fred": True}
+
+        def fake_yahoo(start, through):
+            calls["yahoo"] += 1
+            return header, yahoo_rows
+
+        def fake_fred(start, through):
+            calls["fred"] += 1
+            if outage["fred"]:
+                raise subprocess.CalledProcessError(22, "curl")
+            return ["date", "close"], fred_rows
+
+        def run(directory, start="2024-07-01"):
+            argv = ["archive", "--archive-dir", str(directory), "--start", start]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(archive, "fetch_yahoo", fake_yahoo), \
+                    mock.patch.object(archive, "fetch_fred", fake_fred), \
+                    mock.patch.object(archive.sessions, "completed_through", lambda as_of, now: date(2024, 7, 5)):
+                return archive.main()
+
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            yahoo = [directory / "2024-07-05-yahoo-spx-ohlc.csv", directory / "2024-07-05-yahoo-spx-ohlc.json"]
+            fred = [directory / "2024-07-05-fred-sp500-close.csv", directory / "2024-07-05-fred-sp500-close.json"]
+            self.assertEqual(run(directory), 1)  # a transient FRED outage after Yahoo succeeded
+            self.assertTrue(all(p.exists() for p in yahoo) and not any(p.exists() for p in fred))
+            first = [p.read_bytes() for p in yahoo]
+            modes = [stat.S_IMODE(p.stat().st_mode) for p in yahoo]
+            self.assertEqual(run(directory), 1)  # the outage persists: Yahoo is reused and FRED is tried again
+            self.assertEqual(calls, {"yahoo": 1, "fred": 2})  # Yahoo was reused, not refetched
+            self.assertEqual([p.read_bytes() for p in yahoo], first)
+            outage["fred"] = False
+            self.assertEqual(run(directory), 0)  # the full command, run again, completes the missing provider
+            self.assertEqual(calls, {"yahoo": 1, "fred": 3})
+            self.assertEqual([p.read_bytes() for p in yahoo], first)  # the first archive is byte-for-byte intact
+            self.assertEqual([stat.S_IMODE(p.stat().st_mode) for p in yahoo], modes)
+            for path in (yahoo[0], fred[0]):
+                self.assertEqual(history.read_sidecar(path)["requested"], {"start": "2024-07-01", "through": "2024-07-05"})
+            snapshot = {p.name: p.read_bytes() for p in directory.iterdir()}
+            self.assertEqual(run(directory), 0)  # a third run changes nothing and fetches nothing
+            self.assertEqual(calls, {"yahoo": 1, "fred": 3})
+            self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, snapshot)
+            self.assertEqual([p.name for p in directory.iterdir() if p.name.startswith(".tmp-") or "incomplete" in p.name], [])
+
+    def test_retry_refuses_an_archive_for_a_different_window_or_with_a_bad_hash(self):
+        archive = load_script("archive_spx_history")
+        header = "instrument date open high low close".split()
+        rows = [["SPX", "2024-07-02", "10", "12", "9", "11"], ["SPX", "2024-07-03", "10", "12", "9", "11"],
+                ["SPX", "2024-07-05", "10", "12", "9", "11"]]
+        fetched = []
+
+        def fake_yahoo(start, through):
+            fetched.append(start)
+            return header, rows
+
+        def run(directory, start):
+            argv = ["archive", "--archive-dir", str(directory), "--start", start]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(archive, "fetch_yahoo", fake_yahoo), \
+                    mock.patch.object(archive, "fetch_fred", lambda s, t: (["date", "close"], [["2024-07-02", "11"]])), \
+                    mock.patch.object(archive.sessions, "completed_through", lambda as_of, now: date(2024, 7, 5)):
+                return archive.main()
+
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            self.assertEqual(run(directory, "2024-07-01"), 0)
+            before = {p.name: p.read_bytes() for p in directory.iterdir()}
+            with self.assertLogs(level="ERROR") as logs:
+                self.assertEqual(run(directory, "2024-06-03"), 1)  # same day, different requested window
+            self.assertIn("immutable", logs.output[0])
+            self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, before)
+            csv_path = directory / "2024-07-05-yahoo-spx-ohlc.csv"
+            csv_path.write_text(csv_path.read_text().replace("10,12,9,11", "10,12,9,99", 1))
+            tampered = csv_path.read_bytes()
+            with self.assertLogs(level="ERROR") as logs:
+                self.assertEqual(run(directory, "2024-07-01"), 1)  # the archive no longer matches its sidecar hash
+            self.assertIn("does not match", logs.output[0])
+            self.assertEqual(csv_path.read_bytes(), tampered)  # nothing was overwritten
+            self.assertEqual(len(fetched), 1)  # neither refused run refetched

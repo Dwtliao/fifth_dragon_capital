@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cycle_research import sessions
-from cycle_research.history import DEFAULT_ARCHIVE, require_private
+from cycle_research.history import DEFAULT_ARCHIVE, read_sidecar, require_private
 from cycle_research.registry import MARKET_TZ, iso_date, require
 
 YAHOO = {"provider": "Yahoo Finance ^GSPC (yfinance), daily unadjusted OHLC",
@@ -102,6 +102,28 @@ def write_extract(directory, stem, header, rows, meta, retrieved_at, requested):
     return path, sidecar
 
 
+def archive_provider(directory, stem, meta, fetch, start, through, retrieved, requested):
+    """Archive one provider, or verify and reuse a complete archive of the same requested window.
+
+    A retry after a partial run therefore skips the providers that already succeeded. A complete archive that
+    fails its hash, or was made for a different window, stops the run and is never modified.
+    """
+    path = directory / f"{stem}.csv"
+    if path.exists() and path.with_suffix(".json").exists():
+        sidecar = read_sidecar(path)  # verifies the filename and the file hash
+        require(sidecar.get("requested") == requested,
+                f"{path.name} was archived for {sidecar.get('requested')}, not {requested}. Archived extracts are immutable, "
+                "so use a new window or a new day")
+        logging.info("%s: reusing the verified archive (sha256 %s)", path.name, sidecar["csv_sha256"][:12])
+        return path, sidecar
+    header, rows = fetch(start, through)
+    require(rows, f"{stem}: provider returned no completed sessions")
+    path, sidecar = write_extract(directory, stem, header, rows, meta, retrieved, requested)
+    logging.info("%s: %d rows %s to %s, sha256 %s", path.name, len(rows), sidecar["coverage"]["first"],
+                 sidecar["coverage"]["last"], sidecar["csv_sha256"][:12])
+    return path, sidecar
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", type=iso_date, default=iso_date("2019-01-01"))
@@ -116,12 +138,8 @@ def main():
         requested = {"start": args.start.isoformat(), "through": through.isoformat()}
         retrieved = now.astimezone(MARKET_TZ).isoformat(timespec="seconds")
         for stem, meta, fetch in ((f"{through}-yahoo-spx-ohlc", YAHOO, fetch_yahoo), (f"{through}-fred-sp500-close", FRED, fetch_fred)):
-            header, rows = fetch(args.start, through)
-            require(rows, f"{stem}: provider returned no completed sessions")
-            path, sidecar = write_extract(args.archive_dir, stem, header, rows, meta, retrieved, requested)
-            logging.info("%s: %d rows %s to %s, sha256 %s", path.name, len(rows), sidecar["coverage"]["first"],
-                         sidecar["coverage"]["last"], sidecar["csv_sha256"][:12])
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            archive_provider(args.archive_dir, stem, meta, fetch, args.start, through, retrieved, requested)
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
         logging.error("Archiving failed: %s", exc)
         return 1
     return 0

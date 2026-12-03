@@ -12,6 +12,7 @@ Last updated December 3, 2026. Keep this file current as work is reviewed and me
 | SH-001 two-source market verification | Wait for the completed December 7, 2026 session | [Task 1](#task-1--complete-the-sh-001-market-check-after-december-7) |
 | Phase 3 regression reproduction | Merged: PR #102, `61ab2ed` | [Task 2](#task-2--reproduce-the-three-harley-regressions) |
 | Phase 3 walk-forward validation | `walk-v1` analyst-turn replay merged in PR #103, `6b04a29`. OHLC-verified confirmation dates and the independent cohort remain open | [Task 3](#task-3--build-expanding-window-validation) |
+| Historical SPX data sourcing | Started December 2, 2026: Yahoo OHLC and FRED closes archived privately for 2019 onward and cross-checked. A second full OHLC source and the calendar decision remain open | [Historical data sourcing](#historical-data-sourcing) |
 | Phase 3 benchmarks | Not started | [Task 4](#task-4--compare-against-benchmarks) |
 
 **Next.** Task 2 is merged. The analyst-turn replay for Task 3 is merged (PR #103, full suite 262 passed, 78 skipped). Run Task 1 as a separate data update when the completed December 7 bars become available. It validates the two-source workflow for SH-001 only. Verifying Task 3's training turns separately needs historical SPX bars and session calendars from 2019 onward. Start new work from updated `main` on a feature branch, following the repository's [development conventions](../CLAUDE.md).
@@ -27,6 +28,20 @@ Keep forecasts, outcomes, provenance and research outputs distinct. Use the impo
 - [ ] Append the verified primary outcome through the evaluator and regenerate the [performance report](reports/forecast_performance.md) with the documented as-of date. Confirm a repeat evaluation appends zero duplicate rows. Record the two-source check separately from publication verification. SH-001 remains E1 and stays outside prospective aggregates until independent E3 evidence establishes prior publication.
 
 **Done when** the primary window has complete coverage from both providers, discrepancies are resolved or clearly documented, the verified output is reproducible from the archived files, and the report preserves SH-001's E1 eligibility.
+
+## Historical data sourcing
+
+Needed to verify the walk-forward confirmation dates and to build the independent turn cohort. Tooling: `scripts/archive_spx_history.py` and `scripts/check_spx_history.py`. Results: [verification report](reports/spx_history_verification.md). The extracts stay in the private archive.
+
+- [x] Archive daily SPX OHLC (Yahoo, 1,991 sessions, 2019-01-02 to 2026-12-02) and an independent close series (FRED, 1,990 sessions) with hash sidecars. Bars pass OHLC bounds checks.
+- [x] Compare the observed session set with the repository holiday rules over 2019 to 2026. Zero unexplained differences, and the 2025-01-09 closure is confirmed by the data.
+- [x] Cross-check closes. Yahoo and FRED disagree by at least 0.01 on 8 sessions (2019 to 2021, largest 5.29). The ChartExchange sample disagrees with Yahoo on 2 fields, including one 22-point close on 2026-10-27. Neither falls in the SH-001 window, where Yahoo and ChartExchange match to the cent on all 13 shared sessions.
+- [x] Validate each extract against the window its sidecar recorded as requested. This caught FRED omitting the latest requested session (2026-12-02), which a first-to-last-bar check missed. The check script now refuses a primary extract that is short or has a bar on a closure.
+- [ ] Source a second full OHLC series for 2019 onward. FRED is close-only, so highs and lows are single-sourced. This is required before any turn is detected from the history.
+- [ ] Settle the 8 close disagreements with a third source if closes matter to a result. Turn detection uses highs and lows, so only forward returns are affected.
+- [ ] Decide whether to extend the verified schedule backward. The data supports it, but it changes the calendar version that outcome rows record, so it is a deliberate, separate change.
+- [ ] Obtain YCharts access for the SH-001 second-source check, or record the replacement source.
+- [ ] Re-run the archive after the December 7 close and add the new sessions as a new immutable extract. Re-running the same command after a transient provider failure reuses the verified extracts and fetches only what is missing.
 
 ## Task 2 — Reproduce the three Harley regressions
 

@@ -144,14 +144,14 @@ class TestDraws(unittest.TestCase):
 
     def test_a_different_master_seed_changes_the_draws(self):
         other = {**CONFIG, "benchmarks": {**CONFIG["benchmarks"], "seeded_draws": {**CONFIG["benchmarks"]["seeded_draws"], "master_seed": 1}}}
-        a = bm.replicates(FROZEN, SCORED, BARS, CAL, COHORT, CONFIG)
-        b = bm.replicates(FROZEN, SCORED, BARS, CAL, COHORT, other)
+        a, _ = bm.replicates(FROZEN, SCORED, BARS, CAL, COHORT, CONFIG)
+        b, _ = bm.replicates(FROZEN, SCORED, BARS, CAL, COHORT, other)
         self.assertNotEqual([r["seed_text"] for r in a], [r["seed_text"] for r in b])
         self.assertNotEqual([(r["draw_hits"], r["hit"], r["miss"]) for r in a], [(r["draw_hits"], r["hit"], r["miss"]) for r in b])
 
     def test_a_replicate_is_reproducible_from_its_seed_text(self):
         spec = CONFIG["benchmarks"]["seeded_draws"]
-        row = bm.replicates(FROZEN, SCORED, BARS, CAL, COHORT, CONFIG)[3]
+        row = bm.replicates(FROZEN, SCORED, BARS, CAL, COHORT, CONFIG)[0][3]
         self.assertEqual(row["seed_text"], f"{spec['master_seed']}:3")
         rng = random.Random(row["seed_text"])
         labels = [bm.score_target(r, bm.reference_position(r, CAL, COHORT) + rng.randint(25, 62), BARS, CAL, COHORT)["label"] for r in FROZEN]
@@ -161,13 +161,33 @@ class TestDraws(unittest.TestCase):
         self.assertEqual([int(row[label]) for label in bm.LABELS], [labels.count(label) for label in bm.LABELS])
 
     def test_each_difference_reproduces_from_the_saved_counts(self):
-        for row in bm.replicates(FROZEN, SCORED, BARS, CAL, COHORT, CONFIG):
+        for row in bm.replicates(FROZEN, SCORED, BARS, CAL, COHORT, CONFIG)[0]:
             self.assertLessEqual(int(row["model_hits"]), int(row["pairs"]))
             self.assertLessEqual(int(row["draw_hits"]), int(row["pairs"]))
             if int(row["pairs"]):
                 self.assertAlmostEqual(float(row["difference"]), (int(row["model_hits"]) - int(row["draw_hits"])) / int(row["pairs"]), places=6)
             else:
                 self.assertEqual(row["difference"], "")
+
+
+class TestDrawDrops(unittest.TestCase):
+    ROWS, DROPS = bm.replicates(FROZEN, SCORED, BARS, CAL, COHORT, CONFIG)
+
+    def test_every_issuance_is_accounted_for_in_every_replicate(self):
+        self.assertEqual(len(self.DROPS), len(FROZEN))
+        for drop, row, out in zip(self.DROPS, FROZEN, SCORED):
+            self.assertEqual((drop["sim_id"], drop["model_label"]), (row["sim_id"], out["label"]))
+            self.assertEqual(sum(v for k, v in drop.items() if k not in ("sim_id", "model_label")), len(self.ROWS))
+
+    def test_the_paired_counts_reproduce_each_replicates_denominator(self):
+        self.assertEqual(sum(d["paired"] for d in self.DROPS), sum(int(r["pairs"]) for r in self.ROWS))
+
+    def test_an_unfinished_model_window_drops_the_issuance_in_every_replicate(self):
+        for drop in self.DROPS:
+            if drop["model_label"] in bm.UNFINISHED:
+                self.assertEqual((drop["paired"], drop[f"model_{drop['model_label']}"]), (0, len(self.ROWS)))
+            else:
+                self.assertFalse(any(k.startswith("model_") and k != "model_label" for k in drop))
 
 
 class TestPairing(unittest.TestCase):
@@ -187,9 +207,24 @@ class TestPairing(unittest.TestCase):
         other = [{"label": "near_miss", "session_error": "-4", "sim_id": "A"}, {"label": "hit", "session_error": "0", "sim_id": "B"},
                  {"label": "open", "session_error": "", "sim_id": "C"}]
         out = bm.paired_table(model, other)
-        self.assertEqual((out["pairs"], out["model"]["hit"], out["benchmark"]["near_miss"], out["model_errors"], out["benchmark_errors"]), (1, 1, 1, [1], [4]))
+        self.assertEqual((out["pairs"], out["model"]["hit"], out["benchmark"]["near_miss"], out["model_errors"], out["benchmark_errors"]), (1, 1, 1, [1], [-4]))  # signed: a low before the target stays negative
         self.assertEqual((out["model"]["miss"], out["benchmark"]["hit"]), (0, 0))  # unpaired issuances are not counted
         self.assertEqual(out["dropped"], [("B", "open", ""), ("C", "", "open")])
+
+    def test_the_drop_reason_names_the_model_first_then_the_benchmark(self):
+        self.assertIsNone(bm.drop_reason("hit", "miss"))
+        self.assertEqual(bm.drop_reason("open", "hit"), "model_open")
+        self.assertEqual(bm.drop_reason("incomplete_data", "open"), "model_incomplete_data")
+        self.assertEqual(bm.drop_reason("miss", "open"), "draw_open")
+        self.assertEqual(bm.drop_reason("ambiguous", "incomplete_data"), "draw_incomplete_data")
+
+    def test_signed_errors_show_direction_and_the_summary_keeps_the_absolute_mean(self):
+        out = bm.error_summary([-3, -1, 0, 2, 4, 5])
+        self.assertEqual((out["matched"], out["before"], out["on"], out["after"]), (6, 2, 1, 3))
+        self.assertAlmostEqual(out["mean_signed"], 7 / 6)
+        self.assertAlmostEqual(out["mean_abs"], 15 / 6)
+        self.assertEqual(bm.error_summary([-2, -4])["mean_signed"], -3)  # late-only forecasts are not averaged to zero
+        self.assertEqual(bm.error_summary([]), {"matched": 0, "mean_signed": None, "mean_abs": None, "before": 0, "on": 0, "after": 0})
 
     def test_a_replicate_with_no_pairs_is_counted_and_omitted_from_the_rates(self):
         rows = [{"pairs": "0", "model_hits": "0", "draw_hits": "0"}, {"pairs": "4", "model_hits": "3", "draw_hits": "1"},

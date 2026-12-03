@@ -37,16 +37,16 @@ The share at or below zero is descriptive and is not a significance test, becaus
 
 ## Single-interval benchmarks, paired with the model
 
-Each row compares the model with the benchmark on exactly the issuances finalized for both. Errors are the mean absolute session error of matched lows (`hit` and `near_miss`).
+Each row compares the model with the benchmark on exactly the issuances finalized for both. Errors are for matched lows (`hit` and `near_miss`) and are signed: the session of the matched low minus the target session. A negative error means the low came before the target, so the forecast was late. A positive error means the low came after the target, so the forecast was early. The mean signed error shows bias, and the mean absolute error shows size. Because errors are bounded by the five-session tolerance, signs describe a narrow band.
 
-| Benchmark | Paired | Method | hit | near_miss | direction_incorrect | miss | ambiguous | Mean abs error |
-|---|---|---|---|---|---|---|---|---|
-| fixed_31 | 28 | indep-v1 | 5 | 1 | 17 | 5 | 0 | 2.2 |
-| fixed_31 | 28 | fixed_31 | 11 | 2 | 11 | 2 | 2 | 1.8 |
-| fixed_51 | 28 | indep-v1 | 5 | 1 | 17 | 5 | 0 | 2.2 |
-| fixed_51 | 28 | fixed_51 | 12 | 0 | 7 | 6 | 3 | 1.4 |
-| nominal_alternate | 28 | indep-v1 | 5 | 1 | 17 | 5 | 0 | 2.2 |
-| nominal_alternate | 28 | nominal_alternate | 12 | 0 | 7 | 6 | 3 | 1.5 |
+| Benchmark | Paired | Method | hit | near_miss | direction_incorrect | miss | ambiguous | Matched lows | Mean signed error | Mean abs error | Low before / on / after target |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| fixed_31 | 28 | indep-v1 | 5 | 1 | 17 | 5 | 0 | 6 | -0.83 | 2.17 | 3 / 1 / 2 |
+| fixed_31 | 28 | fixed_31 | 11 | 2 | 11 | 2 | 2 | 13 | +0.08 | 1.77 | 4 / 4 / 5 |
+| fixed_51 | 28 | indep-v1 | 5 | 1 | 17 | 5 | 0 | 6 | -0.83 | 2.17 | 3 / 1 / 2 |
+| fixed_51 | 28 | fixed_51 | 12 | 0 | 7 | 6 | 3 | 12 | -0.92 | 1.42 | 8 / 2 / 2 |
+| nominal_alternate | 28 | indep-v1 | 5 | 1 | 17 | 5 | 0 | 6 | -0.83 | 2.17 | 3 / 1 / 2 |
+| nominal_alternate | 28 | nominal_alternate | 12 | 0 | 7 | 6 | 3 | 12 | -1.00 | 1.50 | 8 / 2 / 2 |
 
 The `nominal_alternate` rows show what the regression adds beyond the same anchor and label rule. That comparison is descriptive.
 
@@ -60,6 +60,18 @@ Issuances dropped from a pairing (model label, benchmark label when not finalize
 | fixed_51 | IND-2026-11-12 | open | open |
 | nominal_alternate | IND-2026-10-08 | open | open |
 | nominal_alternate | IND-2026-11-12 | open | open |
+
+## Seeded draws, issuances dropped from the pairing
+
+Each of the 1000 replicates pairs the model with one draw per issuance. An issuance drops out of a replicate when the model's window is unfinished, which is the same in every replicate, or when that replicate's draw has an unfinished window. Reasons are exclusive, with the model's checked first. Only issuances dropped in at least one replicate are listed.
+
+| Forecast | Model | Replicates paired | Dropped: model open | Dropped: model incomplete data | Dropped: draw open | Dropped: draw incomplete data |
+|---|---|---|---|---|---|---|
+| IND-2026-08-31 | miss | 951 | 0 | 0 | 49 | 0 |
+| IND-2026-10-08 | open | 0 | 1000 | 0 | 0 | 0 |
+| IND-2026-11-12 | open | 0 | 1000 | 0 | 0 | 0 |
+
+27 of 30 issuances were paired in every replicate.
 
 ## Seeded draws, label counts across replicates
 

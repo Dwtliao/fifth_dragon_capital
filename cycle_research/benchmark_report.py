@@ -1,6 +1,6 @@
 """Write the bench-v1 CSVs and report."""
 
-from statistics import mean, median
+from statistics import median
 
 from . import benchmarks as bm
 from . import independent as ind
@@ -19,7 +19,7 @@ def signed(value):
     return f"{value:+.3f}"
 
 
-def render(frozen, scored, deterministic, rows, config, config_sha, cohort, cohort_sha):
+def render(frozen, scored, deterministic, rows, drops, config, config_sha, cohort, cohort_sha):
     summary = bm.primary_summary(rows)
     draws = config["benchmarks"]["seeded_draws"]
     model_labels = [out["label"] for out in scored]
@@ -61,22 +61,37 @@ def render(frozen, scored, deterministic, rows, config, config_sha, cohort, coho
     lines += ["", "The share at or below zero is descriptive and is not a significance test, because forecasts overlap and market turns cluster. "
               "Percentiles use linear interpolation between order statistics.", "",
               "## Single-interval benchmarks, paired with the model", "",
-              "Each row compares the model with the benchmark on exactly the issuances finalized for both. Errors are the mean absolute session error "
-              "of matched lows (`hit` and `near_miss`).", ""]
+              "Each row compares the model with the benchmark on exactly the issuances finalized for both. Errors are for matched lows (`hit` and `near_miss`) "
+              "and are signed: the session of the matched low minus the target session. A negative error means the low came before the target, so the "
+              "forecast was late. A positive error means the low came after the target, so the forecast was early. The mean signed error shows bias, "
+              "and the mean absolute error shows size. Because errors are bounded by the five-session tolerance, signs describe a narrow band.", ""]
     body = []
     for name in bm.paired_benchmarks(config):
         result = bm.paired_table(scored, deterministic[name])
         for who in ("model", "benchmark"):
-            counts, errors = result[who], result[f"{who}_errors"]
+            counts, err = result[who], bm.error_summary(result[f"{who}_errors"])
             body.append((name, result["pairs"], "indep-v1" if who == "model" else name, *(counts[label] for label in bm.FINAL_LABELS),
-                         f"{mean(errors):.1f}" if errors else "—"))
-    lines += table(["Benchmark", "Paired", "Method", *bm.FINAL_LABELS, "Mean abs error"], body)
+                         err["matched"], f"{err['mean_signed']:+.2f}" if err["matched"] else "—",
+                         f"{err['mean_abs']:.2f}" if err["matched"] else "—", f"{err['before']} / {err['on']} / {err['after']}"))
+    lines += table(["Benchmark", "Paired", "Method", *bm.FINAL_LABELS, "Matched lows", "Mean signed error", "Mean abs error", "Low before / on / after target"], body)
     lines += ["", "The `nominal_alternate` rows show what the regression adds beyond the same anchor and label rule. That comparison is descriptive.", ""]
     dropped = [(name, sim, m or "—", b or "—") for name in bm.paired_benchmarks(config)
                for sim, m, b in bm.paired_table(scored, deterministic[name])["dropped"]]
     lines += ["Issuances dropped from a pairing (model label, benchmark label when not finalized):", ""]
     lines += table(["Benchmark", "Forecast", "Model", "Benchmark"], dropped) if dropped else ["None."]
-    lines += ["", "## Seeded draws, label counts across replicates", ""]
+    lines += ["", "## Seeded draws, issuances dropped from the pairing", "",
+              f"Each of the {len(rows)} replicates pairs the model with one draw per issuance. An issuance drops out of a replicate when the model's window is "
+              "unfinished, which is the same in every replicate, or when that replicate's draw has an unfinished window. Reasons are exclusive, with the model's "
+              "checked first. Only issuances dropped in at least one replicate are listed.", ""]
+    reasons = ("model_open", "model_incomplete_data", "draw_open", "draw_incomplete_data")
+    listed = [d for d in drops if any(d.get(reason, 0) for reason in reasons)]
+    if listed:
+        lines += table(["Forecast", "Model", "Replicates paired", *(f"Dropped: {reason.replace('_', ' ')}" for reason in reasons)],
+                       [(d["sim_id"], d["model_label"], d["paired"], *(d.get(reason, 0) for reason in reasons)) for d in listed])
+    else:
+        lines.append("No issuance was dropped from any replicate.")
+    lines += ["", f"{len(drops) - len(listed)} of {len(drops)} issuances were paired in every replicate.",
+              "", "## Seeded draws, label counts across replicates", ""]
     body = [(label, f"{median(int(r[label]) for r in rows):g}", min(int(r[label]) for r in rows), max(int(r[label]) for r in rows))
             for label in bm.LABELS]
     lines += table(["Label", "Median count", "Min", "Max"], body)
@@ -99,8 +114,8 @@ def outputs(directory):
     config, config_sha = bm.load_config()
     cohort, cohort_sha = ind.load_config()
     bars, _ = turn_audit.load_snapshot(directory)
-    frozen, scored, deterministic, rows = bm.run(bars, ind.schedule(cohort), cohort, cohort_sha, config, config_sha)
+    frozen, scored, deterministic, rows, drops = bm.run(bars, ind.schedule(cohort), cohort, cohort_sha, config, config_sha)
     flat = [record for records in deterministic.values() for record in records]
     return {ind.SIM_DIR / "bench_v1_deterministic.csv": csv_text(bm.DETERMINISTIC_FIELDS, flat),
             ind.SIM_DIR / "bench_v1_replicates.csv": csv_text(bm.REPLICATE_FIELDS, rows),
-            REPORT: render(frozen, scored, deterministic, rows, config, config_sha, cohort, cohort_sha)}
+            REPORT: render(frozen, scored, deterministic, rows, drops, config, config_sha, cohort, cohort_sha)}

@@ -113,25 +113,40 @@ def paired_hits(model_labels, other_labels):
     return len(paired), sum(model_labels[i] == "hit" for i in paired), sum(other_labels[i] == "hit" for i in paired)
 
 
+def drop_reason(model_label, other_label):
+    """Why an issuance leaves a pairing: the model's window is unfinished, else the benchmark's. None when it is paired."""
+    if not finalized(model_label):
+        return f"model_{model_label}"
+    return None if finalized(other_label) else f"draw_{other_label}"
+
+
 def replicates(frozen, model_outcomes, bars, calendar, cohort, config):
-    """One row per seeded replicate, with both hit counts and the shared denominator on the paired issuances."""
+    """Seeded replicates: one row each, with both hit counts and the shared denominator on the paired issuances.
+
+    Also returns, per issuance, how many replicates paired it and how many dropped it for each reason.
+    """
     spec = config["benchmarks"]["seeded_draws"]
     references = [reference_position(row, calendar, cohort) for row in frozen]
     model = [out["label"] for out in model_outcomes]
     cache, rows = {}, []
+    drops = [{"paired": 0} for _ in frozen]
     for replicate in range(spec["replicates"]):
         seed_text = spec["seed_text"].format(master_seed=spec["master_seed"], replicate=replicate)
         rng = random.Random(seed_text)
         labels = [score_target(row, ref + horizon(spec, row, rng), bars, calendar, cohort, cache)["label"]
                   for row, ref in zip(frozen, references)]
         pairs, model_hits, draw_hits = paired_hits(model, labels)
+        for tally, m, d in zip(drops, model, labels):
+            reason = drop_reason(m, d) or "paired"
+            tally[reason] = tally.get(reason, 0) + 1
         counts = {label: labels.count(label) for label in LABELS}
         rows.append({"replicate": str(replicate), "seed_text": seed_text, "pairs": str(pairs),
                      "model_hits": str(model_hits), "draw_hits": str(draw_hits),
                      "difference": f"{(model_hits - draw_hits) / pairs:.6f}" if pairs else "",
                      "finalized_draw_windows": str(sum(finalized(label) for label in labels)),
                      **{label: str(count) for label, count in counts.items()}})
-    return rows
+    return rows, [{"sim_id": row["sim_id"], "model_label": out["label"], **tally}
+                  for row, out, tally in zip(frozen, model_outcomes, drops)]
 
 
 def percentile(values, q):
@@ -167,11 +182,18 @@ def paired_table(model_outcomes, benchmark_rows):
                for i in range(len(model)) if i not in paired]
 
     def errors(outcomes, key):
-        return [abs(int(outcomes[i][key])) for i in paired if outcomes[i]["label"] in ("hit", "near_miss")]
+        return [int(outcomes[i][key]) for i in paired if outcomes[i]["label"] in ("hit", "near_miss")]
     return {"pairs": len(paired), "model": {label: sum(model[i] == label for i in paired) for label in FINAL_LABELS},
             "benchmark": {label: sum(other[i] == label for i in paired) for label in FINAL_LABELS},
             "model_errors": errors(model_outcomes, "session_error"), "benchmark_errors": errors(benchmark_rows, "session_error"),
             "dropped": dropped}
+
+
+def error_summary(errors):
+    """Signed session errors of matched lows, actual minus target. Negative means the low came before the target."""
+    return {"matched": len(errors), "mean_signed": sum(errors) / len(errors) if errors else None,
+            "mean_abs": sum(abs(e) for e in errors) / len(errors) if errors else None,
+            "before": sum(e < 0 for e in errors), "on": sum(e == 0 for e in errors), "after": sum(e > 0 for e in errors)}
 
 
 def label_counts(labels):
@@ -179,8 +201,9 @@ def label_counts(labels):
 
 
 def run(bars, calendar, cohort, cohort_sha, config, config_sha):
-    """Replay the cohort, then every benchmark. Returns frozen forecasts, model outcomes, deterministic rows and replicates."""
+    """Replay the cohort, then every benchmark. Returns frozen forecasts, model outcomes, deterministic rows, replicates and per-issuance draw drops."""
     frozen, scored, _, _ = ind.run(bars, calendar, cohort, cohort_sha)
     deterministic = {name: deterministic_rows(name, spec, frozen, bars, calendar, cohort, config_sha, cohort_sha)
                      for name, spec in config["benchmarks"].items() if spec["kind"] != "uniform_horizon"}
-    return frozen, scored, deterministic, replicates(frozen, scored, bars, calendar, cohort, config)
+    rows, drops = replicates(frozen, scored, bars, calendar, cohort, config)
+    return frozen, scored, deterministic, rows, drops

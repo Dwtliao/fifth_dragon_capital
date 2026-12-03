@@ -164,6 +164,11 @@ class TestRegression(unittest.TestCase):
         committed = (ROOT / "reports" / "regression_reproduction.md").read_text(encoding="utf-8")
         self.assertEqual(committed, first)
         self.assertIn("supplies no evidence of predictive skill", first)
+        self.assertIn("X uses unit increments (0, 1, 2, ...).", first)
+        self.assertEqual(first.count("X uses unrounded increments of 1/φ"), 2)
+        self.assertIn("conditional on the fitted model", first)
+        self.assertIn("omit uncertainty from choosing the turning points", first)
+        self.assertNotIn("narrower than the true uncertainty", first)
 
     def test_reproduction_leaves_frozen_ledgers_intact(self):
         names = ("cycle_forecasts.csv", "cycle_forecast_outcomes.csv", "cycle_forecast_provenance.csv",

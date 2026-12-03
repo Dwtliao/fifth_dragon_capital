@@ -16,7 +16,7 @@ Comparison tolerance is half a unit in the last printed digit. Each fit is ordin
 
 ## SH-FIT-001 · November 18 five-observation daily fit
 
-Source `SH-SRC-001` (S&P 500 80 Trading Day Cycles), model version 2026-11-18. X uses unrounded increments of 1/φ (long, 0.618034) and 1 − 1/φ (short, 0.381966). Y is the source index in trading sessions.
+Source `SH-SRC-001` (S&P 500 80 Trading Day Cycles), model version 2026-11-18. X uses unit increments (0, 1, 2, ...). Y is the source index in trading sessions.
 
 ### Statistics
 
@@ -45,7 +45,7 @@ Residual is predicted minus actual, the sheet's sign convention.
 
 ### Projections
 
-Prediction intervals are for one new observation at the projected X. They assume independent normal errors, a correctly specified model and a fixed fit. They are not confidence intervals for the fitted mean, and they are narrower than the true uncertainty because the turning points and cycle sequence were selected in hindsight.
+Prediction intervals are for one new observation at the projected X and are conditional on the fitted model. They assume independent normal errors and a correctly specified model with fixed inputs, and they omit uncertainty from choosing the turning points, the increment sequence and the model form. They are not confidence intervals for the fitted mean and do not describe the analyst's reported standard error.
 
 | Row | X | Printed index | Reproduced index | 80% interval | 95% interval | Printed date | Nearest | Floor | Ceiling | Conventions matching the printed date |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -68,7 +68,7 @@ Refitting with X exactly as displayed changes the coefficient by 0.00e+00, the i
 
 ## SH-FIT-002 · December 2 ten-observation fractional daily fit
 
-Source `SH-SRC-005` (S&P 500 Daily Trading Cycles), model version 2026-12-02. X uses unrounded increments of 1/φ (long, 0.618034) and 1 − 1/φ (short, 0.381966). Y is the source index in trading sessions.
+Source `SH-SRC-005` (S&P 500 Daily Trading Cycles), model version 2026-12-02. X uses unrounded increments of 1/φ (long, 0.618034) and 1 − 1/φ (short, 0.381966), chosen per row as printed. Y is the source index in trading sessions.
 
 ### Statistics
 
@@ -103,7 +103,7 @@ Residual is predicted minus actual, the sheet's sign convention.
 
 ### Projections
 
-Prediction intervals are for one new observation at the projected X. They assume independent normal errors, a correctly specified model and a fixed fit. They are not confidence intervals for the fitted mean, and they are narrower than the true uncertainty because the turning points and cycle sequence were selected in hindsight.
+Prediction intervals are for one new observation at the projected X and are conditional on the fitted model. They assume independent normal errors and a correctly specified model with fixed inputs, and they omit uncertainty from choosing the turning points, the increment sequence and the model form. They are not confidence intervals for the fitted mean and do not describe the analyst's reported standard error.
 
 | Row | X | Printed index | Reproduced index | 80% interval | 95% interval | Printed date | Nearest | Floor | Ceiling | Conventions matching the printed date |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -128,7 +128,7 @@ Refitting with X exactly as displayed changes the coefficient by 1.24e-07, the i
 
 ## SH-FIT-003 · December 2 thirteen-observation weekly fit
 
-Source `SH-SRC-004` (Weekly Primary Cycle Regression Spreadsheet), model version 2026-12-02. X uses unrounded increments of 1/φ (long, 0.618034) and 1 − 1/φ (short, 0.381966). Y is the source index in weeks.
+Source `SH-SRC-004` (Weekly Primary Cycle Regression Spreadsheet), model version 2026-12-02. X uses unrounded increments of 1/φ (long, 0.618034) and 1 − 1/φ (short, 0.381966), chosen per row as printed. Y is the source index in weeks.
 
 ### Statistics
 
@@ -169,7 +169,7 @@ Residual is predicted minus actual, the sheet's sign convention.
 
 ### Projections
 
-Prediction intervals are for one new observation at the projected X. They assume independent normal errors, a correctly specified model and a fixed fit. They are not confidence intervals for the fitted mean, and they are narrower than the true uncertainty because the turning points and cycle sequence were selected in hindsight.
+Prediction intervals are for one new observation at the projected X and are conditional on the fitted model. They assume independent normal errors and a correctly specified model with fixed inputs, and they omit uncertainty from choosing the turning points, the increment sequence and the model form. They are not confidence intervals for the fitted mean and do not describe the analyst's reported standard error.
 
 | Row | X | Printed index | Reproduced index | 80% interval | 95% interval | Printed date | Nearest | Floor | Ceiling | Conventions matching the printed date |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -223,6 +223,6 @@ Compared at the register's precision. The five-observation sheet prints no coeff
 - **Sunday 2024-04-14.** Kept as printed. The Sunday-start week index reproduces every printed weekly gap, including the 25 and 16 around this row, while the Monday-start index disagrees on those two. That is consistent with the date being a week label under a Sunday-start convention. It does not establish what the analyst intended, so no calendar adjustment is made.
 - **Weekly origin.** Under the Sunday-start convention the printed Y implies week zero begins 1949-12-04. The first Sunday of 1950 is 1950-01-01, which is 4 weeks later. The origin remains unresolved.
 - **Daily origin.** The daily Y values are source session indexes. Their gaps equal exchange-session counts, but the absolute origin cannot be tested because the session calendar covers 2025–2028. A separately sourced historical schedule is needed for that check.
-- **Rounding.** The sheets compute with unrounded 1/φ increments. Fits that use X as displayed differ slightly, so tolerance follows the printed precision.
+- **Rounding.** The two fractional sheets compute with unrounded 1/φ increments. Fits that use X as displayed differ slightly, so tolerance follows the printed precision. The five-observation sheet uses unit increments and is unaffected.
 - **Projection dates.** Offset rounding that reproduces every printed projected date, by fit. SH-FIT-001: nearest, ceiling; SH-FIT-002: nearest; SH-FIT-003: nearest, floor. A rounding rule that matches fewer printed dates is not the sheet's convention.
 - **Not reproduced here.** The monthly primary cycle has no printed regression. The theoretical durations and the weekly sheet's `[Lucas 76 + 29 = 105] / 2 = 52.5?` annotation remain analyst-reported.

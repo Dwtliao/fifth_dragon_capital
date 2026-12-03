@@ -30,8 +30,7 @@ def fit_section(result, reported, sources):
     meta = result.rows[0]
     lines = [f"## {result.fit_id} · {TITLES[result.fit_id]}", "",
              f"Source `{meta['source_id']}` ({sources[meta['source_id']]}), model version {meta['model_version']}. "
-             f"X uses unrounded increments of 1/φ (long, 0.618034) and 1 − 1/φ (short, 0.381966). "
-             f"Y is the source index in {UNITS[kind]}.", "", "### Statistics", ""]
+             f"{increment_description(result.rows)} Y is the source index in {UNITS[kind]}.", "", "### Statistics", ""]
     statistics = rg.compare_statistics(result, reported)
     lines += table(["Statistic", "Printed", "Reproduced", "Within printed precision"],
                    [(name, printed, show(printed, value), mark(ok)) for name, printed, value, ok in statistics])
@@ -47,9 +46,10 @@ def fit_section(result, reported, sources):
     lines += table(["Row", "Date", "Y", "Printed fit", "Reproduced fit", "OK", "Printed residual",
                     "Reproduced residual", "OK", "Printed cum.", "Reproduced cum.", "OK"], body)
     lines += ["", "### Projections", "",
-              "Prediction intervals are for one new observation at the projected X. They assume independent normal errors, "
-              "a correctly specified model and a fixed fit. They are not confidence intervals for the fitted mean, and they "
-              "are narrower than the true uncertainty because the turning points and cycle sequence were selected in hindsight.", ""]
+              "Prediction intervals are for one new observation at the projected X and are conditional on the fitted model. "
+              "They assume independent normal errors and a correctly specified model with fixed inputs, and they omit uncertainty "
+              "from choosing the turning points, the increment sequence and the model form. They are not confidence intervals "
+              "for the fitted mean and do not describe the analyst's reported standard error.", ""]
     rows = []
     for projection, row in zip(rg.project_dates(result), result.projection_rows):
         printed = rg.printed_date(projection["printed"])
@@ -79,6 +79,14 @@ def fit_section(result, reported, sources):
               f"{sum(ok for *_, ok in rg.compare_statistics(rg.Reproduction(result.fit_id, result.rows, result.fitted_rows, result.projection_rows, result.x, result.y, printed_fit, printed_fit), reported))} "
               f"of {len(reported)} printed statistics reproduce with displayed X."]
     return lines
+
+
+def increment_description(rows):
+    classes = {row["increment_class"] for row in rows} - {"start"}
+    if classes == {"unit"}:
+        return "X uses unit increments (0, 1, 2, ...)."
+    return ("X uses unrounded increments of 1/φ (long, 0.618034) and 1 − 1/φ (short, 0.381966), "
+            "chosen per row as printed.")
 
 
 def projection_summary(results):
@@ -136,7 +144,7 @@ def render(root=ROOT):
               "- **Daily origin.** The daily Y values are source session indexes. Their gaps equal exchange-session counts, but the absolute origin "
               f"cannot be tested because the session calendar covers {rg.sessions.START.year}–{rg.sessions.END.year}. A separately sourced historical "
               "schedule is needed for that check.",
-              "- **Rounding.** The sheets compute with unrounded 1/φ increments. Fits that use X as displayed differ slightly, so tolerance follows the printed precision.",
+              "- **Rounding.** The two fractional sheets compute with unrounded 1/φ increments. Fits that use X as displayed differ slightly, so tolerance follows the printed precision. The five-observation sheet uses unit increments and is unaffected.",
               "- **Projection dates.** " + projection_summary(results),
               "- **Not reproduced here.** The monthly primary cycle has no printed regression. The theoretical durations and the weekly sheet's "
               "`[Lucas 76 + 29 = 105] / 2 = 52.5?` annotation remain analyst-reported."]

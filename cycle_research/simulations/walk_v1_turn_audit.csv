@@ -1,0 +1,24 @@
+turn_id,date,disposition,assumed_confirmation,assumed_basis,observed_confirmation,confirmation_difference_days
+SH-FIT-002:1,2025-04-07,verified_unique_low,2025-04-14,nyse-2025-2028-v1,2025-04-14,0
+SH-FIT-002:2,2025-06-23,verified_unique_low,2025-06-30,nyse-2025-2028-v1,2025-06-30,0
+SH-FIT-002:3,2025-08-01,verified_unique_low,2025-08-08,nyse-2025-2028-v1,2025-08-08,0
+SH-FIT-002:4,2025-10-10,verified_unique_low,2025-10-17,nyse-2025-2028-v1,2025-10-17,0
+SH-FIT-002:5,2025-11-21,verified_unique_low,2025-12-01,nyse-2025-2028-v1,2025-12-01,0
+SH-FIT-002:6,2026-02-05,verified_unique_low,2026-02-12,nyse-2025-2028-v1,2026-02-12,0
+SH-FIT-002:7,2026-03-30,verified_unique_low,2026-04-07,nyse-2025-2028-v1,2026-04-07,0
+SH-FIT-002:8,2026-06-09,verified_unique_low,2026-06-16,nyse-2025-2028-v1,2026-06-16,0
+SH-FIT-002:9,2026-07-29,verified_unique_low,2026-08-05,nyse-2025-2028-v1,2026-08-05,0
+SH-FIT-002:10,2026-09-16,verified_unique_low,2026-09-23,nyse-2025-2028-v1,2026-09-23,0
+SH-FIT-003:1,2020-03-23,verified_unique_low,2020-03-30,"event_dates holiday rules, unverified",2020-03-30,0
+SH-FIT-003:2,2020-10-30,verified_unique_low,2020-11-06,"event_dates holiday rules, unverified",2020-11-06,0
+SH-FIT-003:3,2021-03-04,verified_unique_low,2021-03-11,"event_dates holiday rules, unverified",2021-03-11,0
+SH-FIT-003:4,2021-10-04,verified_unique_low,2021-10-11,"event_dates holiday rules, unverified",2021-10-11,0
+SH-FIT-003:5,2022-02-24,verified_unique_low,2022-03-03,"event_dates holiday rules, unverified",2022-03-03,0
+SH-FIT-003:6,2022-10-13,verified_unique_low,2022-10-20,"event_dates holiday rules, unverified",2022-10-20,0
+SH-FIT-003:7,2023-03-13,verified_unique_low,2023-03-20,"event_dates holiday rules, unverified",2023-03-20,0
+SH-FIT-003:8,2023-10-27,verified_unique_low,2023-11-03,"event_dates holiday rules, unverified",2023-11-03,0
+SH-FIT-003:9,2024-04-14,non_session,2024-04-19,"event_dates holiday rules, unverified",,
+SH-FIT-003:10,2024-08-05,verified_unique_low,2024-08-12,"event_dates holiday rules, unverified",2024-08-12,0
+SH-FIT-003:11,2025-04-07,verified_unique_low,2025-04-14,nyse-2025-2028-v1,2025-04-14,0
+SH-FIT-003:12,2025-11-21,verified_unique_low,2025-12-01,nyse-2025-2028-v1,2025-12-01,0
+SH-FIT-003:13,2026-03-30,verified_unique_low,2026-04-07,nyse-2025-2028-v1,2026-04-07,0

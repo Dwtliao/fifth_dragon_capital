@@ -11,11 +11,11 @@ Last updated December 3, 2026. Keep this file current as work is reviewed and me
 | E2 provenance for SH-008 and SH-009 | Merged | PR #101, `315854a` |
 | SH-001 market verification | Wait for the completed December 7, 2026 session | [Task 1](#task-1--complete-the-sh-001-market-check-after-december-7) |
 | Phase 3 regression reproduction | Merged: PR #102, `61ab2ed` | [Task 2](#task-2--reproduce-the-three-harley-regressions) |
-| Phase 3 walk-forward validation | `walk-v1` analyst-turn replay merged in PR #103, `6b04a29`. OHLC-verified confirmation dates and the independent cohort remain open | [Task 3](#task-3--build-expanding-window-validation) |
+| Phase 3 walk-forward validation | `walk-v1` analyst-turn replay merged in PR #103, `6b04a29`. The analyst-turn audit against OHLC is done on a feature branch. The independent cohort remains open | [Task 3](#task-3--build-expanding-window-validation) |
 | Historical SPX data sourcing | Yahoo OHLC archived for 2019 onward. Reuse it for research and refresh on demand. Archive and verification tooling merged in PRs #105 and #106, and the TradingView normalizer in PR #107 | [Historical data sourcing](#historical-data-sourcing) |
 | Phase 3 benchmarks | Not started | [Task 4](#task-4--compare-against-benchmarks) |
 
-**Next.** Use the archived Yahoo SPX bars to verify Task 3’s confirmation dates and build the independent-turn cohort. Run Task 1 after the December 7 session when the primary result is ready to confirm. Then compare against the Task 4 benchmarks. Start new code work from updated `main` on a feature branch, following the [development conventions](../CLAUDE.md).
+**Resume order.** Task 3A is done on a feature branch and awaits review. Complete Task 1 once Yahoo supplies the completed December 7 session. Build the independent cohort in Task 3B after the analyst-turn audit, then run Task 4 against the frozen cohort. Start new code work from updated `main` on a feature branch, following the [development conventions](../CLAUDE.md).
 
 Keep forecasts, outcomes, provenance and research outputs distinct. Use the importer for forecast and provenance additions. Leave frozen terms intact and append a revision when a forecast changes. Keep the five source screenshots and raw provider extracts in the private archive. The public repository carries the filenames, hashes, acquisition dates and source notes. [Source manifest](sources/source_manifest.csv)
 
@@ -23,7 +23,11 @@ Keep forecasts, outcomes, provenance and research outputs distinct. Use the impo
 
 - [ ] Retrieve completed, unadjusted Yahoo SPX (`^GSPC`) daily OHLC for every required session from **November 12 through December 7, 2026**. Check coverage and price bounds, then archive the exact input privately with the provider, retrieval time, covered dates and SHA-256.
 - [ ] Dry-run `scripts/evaluate_cycle_forecasts.py` for `SH-001` with that snapshot. Check the turning point, confirmation date, timing errors and available returns against the provisional result. Investigate any difference that changes the turning point, score or interpretation. The sensitivity methods have their own confirmation dates.
-- [ ] Append the primary outcome through the evaluator and regenerate the [performance report](reports/forecast_performance.md). Check that rerunning adds no duplicate rows. SH-001 remains E1 and stays outside prospective aggregates until independent E3 evidence establishes prior publication.
+- [ ] Append the evaluator's results for SH-001 and regenerate the [performance report](reports/forecast_performance.md). Check that rerunning adds no duplicate rows. SH-001 remains E1 and stays outside prospective aggregates until independent E3 evidence establishes prior publication.
+
+**Execution notes.** The earliest same-day cutoff is December 7 at 4:15 p.m. New York time (3:15 p.m. Chicago time). Wait for Yahoo to supply the completed bar. Pin the evaluation and report to `--as-of 2026-12-07` for this milestone, even if the archive is fetched later. Pass the archived CSV, provider reference and actual retrieval timestamp to the evaluator. The November 20 low, zero timing error and five-session return are provisional comparison points in the outcome ledger. Later return horizons stay blank until their sessions exist.
+
+Use the existing archive and evaluator commands as written. The archiver also fetches FRED. If that fetch fails after Yahoo has been archived, proceed once the Yahoo snapshot passes validation. Run the evaluator for `--forecast-id SH-001` and use the `turn-v1` result from the dry run to check whether the primary method is finalized. After that check passes, rerun the same command without `--dry-run` and let the evaluator append all applicable method rows with their own statuses. If the December 7 Yahoo bar is missing or `turn-v1` is still pending, leave the ledger untouched and retry on demand.
 
 ## Historical data sourcing
 
@@ -81,11 +85,24 @@ Use the privately archived screenshots resolved through the [source manifest](so
 - [x] Reuse the Phase 2 turning-point, window, return and confirmation calculations where they implement the same methodology. Keep simulated forecasts and outcomes outside production registers and E2/E3 aggregates. Done for windows, tolerances and the date mapping. Returns and confirmation from OHLC apply to the later independent cohort.
 - [x] Test leakage explicitly. Alter or remove bars after a simulated issuance date and verify the training set and frozen target remain identical. Verify that a turning point enters training only after its confirmation date, and that insufficient coverage stays visible. Done for turn alteration, removal, confirmation timing and insufficient training. **Open:** altering or removing OHLC bars applies to the independent cohort.
 
+### 3A. Audit the analyst turns
+
+- [x] Pin the existing Yahoo snapshot by filename, SHA-256 and cutoff (December 2, 2026). Verify the hash, OHLC and requested session coverage with the existing archive utilities. Use a versioned research session schedule over 2019–2026, following the archived coverage check and its known closures. Keep the production evaluator calendar intact.
+- [x] Check each transcribed date against the five sessions on each side. Record the originally assumed confirmation date, the observed confirmation date where supported and a disposition for each row: verified unique low, tied or not a low, non-session, or incomplete coverage. The verified date is the fifth following session. Preserve April 14, 2024 as printed and unresolved. Record any differences and what they would change in the replay. Keep the committed `walk-v1` inputs, outputs and limitations as the original baseline. Done by `scripts/audit_walk_forward_turns.py` (see the [audit report](reports/walk_forward_turn_audit.md)). 22 of 23 turns are verified unique lows with observed confirmations equal to the assumed ones, and no forecast in the replay changes. The one exception is the Sunday 2024-04-14 turn, which is a non-session, stays as printed and keeps its assumed confirmation. The weekly-series dates are checked as daily lows, which is the only test the `turn-v1` rule defines.
+
+### 3B. Build the independent cohort
+
+- [ ] Before scoring, version and freeze the protocol for the holdout period, cycle family, selection and spacing of eligible lows, ties, gaps, issuance and minimum training count. Start with the daily cycle and add weekly only when its rule is specified. Use the five-session extrema as candidates, with a declared past-only spacing rule for cycle anchors. If fitting fractional increments, specify how labels become known at confirmation without using the analyst's labels or the next turn. Reuse existing detection, fit and scoring code where the rules agree.
+- [ ] At each issuance, train only on confirmed inputs. Freeze the eligible IDs and digest, issue date, target and rule version before observing the test window. Score the frozen target with the same `turn-v1` timing windows, including misses with complete data and unresolved windows with incomplete data. Keep simulation artifacts separate from the live forecast registers. Record the snapshot reference and digest alongside the outputs.
+- [ ] Verify reproducibility and test that altering bars after issuance leaves that issuance’s forecast unchanged. Cover missing sessions, ties and the confirmation boundary. Report the market-detected cohort separately from the hindsight-selected analyst replay.
+
 **Status (December 3, 2026).** `walk-v1` replays 5 daily and 8 weekly forecasts. See the [replay report](reports/walk_forward_walk_v1.md). Aggregate rates are withheld. Items marked open above remain, and Task 3 is complete only when they close.
 
 **Done when** the simulation can be replayed from a fixed configuration and archived inputs, every target can be traced to information available at issuance, and prospective forecasts and simulated results are clearly distinguished.
 
 ## Task 4 — Compare against benchmarks
+
+Use the frozen Task 3 protocol, archived snapshot and cutoff for the comparison. Start with fixed 80- and 82-session projections from the same confirmed anchors and issuance dates, then add the seeded eligible-date baseline. Draw targets that would have been eligible at each issuance using a predeclared horizon. Apply the scoring and coverage rules uniformly afterward. Log which cases are paired and the denominators for every rate. Add the remaining baselines only once their inputs and comparison periods are defined. Keep the weekly baselines open until there is a comparable weekly cohort.
 
 - [ ] Implement fixed 80- and 82-session schedules, fixed 20- and 32-week schedules, unconditional short/long selection, a predeclared price-pullback rule, and seeded eligible-date draws. Match forecast counts and evaluation periods where the design allows. Explain any unavoidable difference in coverage or cadence.
 - [ ] Apply the same scoring rules, data coverage requirements, tolerances and direction assumptions to every comparable candidate. Run randomized comparisons with recorded seeds and report the distribution, including its median and quantiles.

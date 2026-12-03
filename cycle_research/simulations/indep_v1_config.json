@@ -1,0 +1,24 @@
+{
+  "protocol": "indep-v1",
+  "status": "draft",
+  "cohort": "market_detected_daily",
+  "snapshot": {
+    "filename": "2026-12-02-yahoo-spx-ohlc.csv",
+    "sha256": "c3709d5979de9f76959d2409fe2e7c0a3c8c99163f13145500f19c7a621252e5",
+    "cutoff": "2026-12-02"
+  },
+  "schedule": {"version": "rules-2019-2026-v1", "start": "2019-01-01", "through": "2026-12-02"},
+  "neighborhood_sessions": 5,
+  "confirmation_sessions": 5,
+  "tie_policy": "no_anchor",
+  "anchor_spacing_sessions": 25,
+  "label_threshold": {"short_max_sessions": 41, "long_min_sessions": 42},
+  "increments": "golden_ratio_regression_py",
+  "next_increment_rule": "alternate",
+  "min_training_anchors": 5,
+  "holdout": {"training_confirmed_through": "2022-12-31", "issuance_from": "2023-01-01", "issuance_through": "2026-12-02"},
+  "target": {"model_id": "spx_trading_day", "unit": "sessions", "rounding": "half_up"},
+  "scoring": {"method": "turn-v1", "primary_sessions": 3, "secondary_sessions": 5, "candidates_after_issuance": true},
+  "skipped_issuance_reasons": ["insufficient_training", "target_not_after_issuance"],
+  "labels": ["hit", "near_miss", "direction_incorrect", "miss", "ambiguous", "open", "incomplete_data"]
+}

@@ -11,10 +11,10 @@ Last updated December 3, 2026. Keep this file current as work is reviewed and me
 | E2 provenance for SH-008 and SH-009 | Merged | PR #101, `315854a` |
 | SH-001 two-source market verification | Wait for the completed December 7, 2026 session | [Task 1](#task-1--complete-the-sh-001-market-check-after-december-7) |
 | Phase 3 regression reproduction | Merged: PR #102, `61ab2ed` | [Task 2](#task-2--reproduce-the-three-harley-regressions) |
-| Phase 3 walk-forward validation | `walk-v1` analyst-turn replay implemented on `feature/cycle-walk-forward`. OHLC verification and the independent cohort remain open | [Task 3](#task-3--build-expanding-window-validation) |
+| Phase 3 walk-forward validation | `walk-v1` analyst-turn replay merged in PR #103, `6b04a29`. OHLC-verified confirmation dates and the independent cohort remain open | [Task 3](#task-3--build-expanding-window-validation) |
 | Phase 3 benchmarks | Not started | [Task 4](#task-4--compare-against-benchmarks) |
 
-**Next.** Task 2 is merged. Task 3 has its analyst-turn replay on `feature/cycle-walk-forward` (full suite 260 passed, 78 skipped, pending review). Run Task 1 as a separate data update when the completed December 7 bars become available. It also unblocks verified confirmation dates for Task 3. Start new work from updated `main` on a feature branch, following the repository's [development conventions](../CLAUDE.md).
+**Next.** Task 2 is merged. The analyst-turn replay for Task 3 is merged (PR #103, full suite 262 passed, 78 skipped). Run Task 1 as a separate data update when the completed December 7 bars become available. It validates the two-source workflow for SH-001 only. Verifying Task 3's training turns separately needs historical SPX bars and session calendars from 2019 onward. Start new work from updated `main` on a feature branch, following the repository's [development conventions](../CLAUDE.md).
 
 Keep forecasts, outcomes, provenance and research outputs distinct. Use the importer for forecast and provenance additions. Leave frozen terms intact and append a revision when a forecast changes. Keep the five source screenshots and raw provider extracts in the private archive. The public repository carries the filenames, hashes, acquisition dates and source notes. [Source manifest](sources/source_manifest.csv)
 

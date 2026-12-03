@@ -16,6 +16,7 @@ The [project handoff](PROJECT_HANDOFF.md) tracks the next coding tasks, their ve
 | [Printed regression statistics](data/cycle_regression_reported.csv) | Constant, standard errors, R², counts and coefficient as printed on each sheet, kept at their printed precision |
 | [Regression reproduction](reports/regression_reproduction.md) | Generated comparison of the reproduced fits with the printed values, projected dates and open conventions |
 | [Walk-forward replay](reports/walk_forward_walk_v1.md) | Per-forecast replay of the analyst-turn cohort under protocol `walk-v1`, with frozen forecasts and scored results in [`simulations/`](simulations/) |
+| [SPX history verification](reports/spx_history_verification.md) | Aggregate cross-check of the privately archived SPX extracts: sidecar hashes, session calendar and source disagreements, without prices |
 | [Source manifest](sources/source_manifest.csv) | Presentation details and verification gaps |
 
 The [Stan Harley profile](analysts/stan_harley.md) links the three model descriptions. The [methodology](methodology.md) defines prospective eligibility and the initial evaluation rules. The [April](../market_events/market_events_2027-04.md), [October](../market_events/market_events_2027-10.md) and [November 2027](../market_events/market_events_2027-11.md) calendar entries record the monitoring windows.
@@ -77,3 +78,12 @@ python -m unittest discover -s tests -p 'test_cycle_walk_forward.py' -v
 ```
 
 The [protocol](methodology.md#walk-forward-protocol-for-analyst-turns-walk-v1) and [configuration](simulations/walk_v1_config.json) were frozen before any result was computed. Each forecast is fitted only on turns confirmed on or before its issuance date. Simulated forecasts and results stay under `simulations/` and never enter the production registers or the E2 and E3 aggregates. The cohort uses the analyst's hindsight-selected turns with rule-assumed confirmation dates, so aggregate rates are withheld until the dates are verified against OHLC and the benchmarks in Task 4 exist.
+
+## Archive and verify SPX history
+
+```bash
+python scripts/archive_spx_history.py   # fetch Yahoo OHLC and FRED closes into the private archive, with hash sidecars
+python scripts/check_spx_history.py     # verify the archive and rewrite the aggregate-only report (--check compares)
+```
+
+The archive lives outside the repository (`.private/fifth_dragon_capital/cycle_research/market_data/` beside it). The scripts need no provider credentials. FRED is fetched through `curl` because the bundled Python lacks CA roots here. The verification report can only be regenerated where the archive exists, so tests use synthetic extracts.

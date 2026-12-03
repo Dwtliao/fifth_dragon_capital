@@ -15,6 +15,7 @@ The [project handoff](PROJECT_HANDOFF.md) tracks the next coding tasks, their ve
 | [Regression inputs](data/cycle_regression_inputs.csv) | Rows printed in the three fit spreadsheets: source row, date, increment class, printed X and Y, printed fitted value, residual and cumulative index |
 | [Printed regression statistics](data/cycle_regression_reported.csv) | Constant, standard errors, R², counts and coefficient as printed on each sheet, kept at their printed precision |
 | [Regression reproduction](reports/regression_reproduction.md) | Generated comparison of the reproduced fits with the printed values, projected dates and open conventions |
+| [Walk-forward replay](reports/walk_forward_walk_v1.md) | Per-forecast replay of the analyst-turn cohort under protocol `walk-v1`, with frozen forecasts and scored results in [`simulations/`](simulations/) |
 | [Source manifest](sources/source_manifest.csv) | Presentation details and verification gaps |
 
 The [Stan Harley profile](analysts/stan_harley.md) links the three model descriptions. The [methodology](methodology.md) defines prospective eligibility and the initial evaluation rules. The [April](../market_events/market_events_2027-04.md), [October](../market_events/market_events_2027-10.md) and [November 2027](../market_events/market_events_2027-11.md) calendar entries record the monitoring windows.
@@ -66,3 +67,13 @@ python -m unittest discover -s tests -p 'test_cycle_regression.py' -v
 ```
 
 `SH-FIT-001` is the November 18 five-observation daily fit, `SH-FIT-002` the December 2 ten-observation fractional daily fit and `SH-FIT-003` the weekly primary fit. Each input row records its printed values as displayed. `increment_class` (`start`, `unit`, `short`, `long`) defines the cumulative X used in the reconstruction. The five-observation fit uses unit increments. Both fractional fits reproduce with unrounded 1/φ and 1 − 1/φ increments. Displayed X also reproduces every checked printed value for the fractional daily fit, but misses eight row comparisons for the weekly fit. Printed statistics are compared at their printed precision, with residuals as predicted minus actual. Projection rows leave `y_printed` blank, and the fit uses fitted rows only. The reproduction does not change the forecast, outcome or provenance registers.
+
+## Walk-forward replay
+
+```bash
+python scripts/run_walk_forward.py          # replay and rewrite the simulation CSVs and report
+python scripts/run_walk_forward.py --check  # fail if any committed output is stale
+python -m unittest discover -s tests -p 'test_cycle_walk_forward.py' -v
+```
+
+The [protocol](methodology.md#walk-forward-protocol-for-analyst-turns-walk-v1) and [configuration](simulations/walk_v1_config.json) were frozen before any result was computed. Each forecast is fitted only on turns confirmed on or before its issuance date. Simulated forecasts and results stay under `simulations/` and never enter the production registers or the E2 and E3 aggregates. The cohort uses the analyst's hindsight-selected turns with rule-assumed confirmation dates, so aggregate rates are withheld until the dates are verified against OHLC and the benchmarks in Task 4 exist.
